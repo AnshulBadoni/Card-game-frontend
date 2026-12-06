@@ -1,11 +1,8 @@
 import React, { useState } from "react";
 import {
   Calendar,
-  Check,
   ChevronRight,
   Clock,
-  Gift,
-  Lock,
   Settings,
   Swords,
   Trophy,
@@ -46,11 +43,8 @@ const Coin: React.FC = () => (
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   cards,
   ownedIds,
-  rewards,
   events,
-  leaderboard,
   isAdmin = false,
-  onClaimReward,
   onUserUpdated,
   onNavigate,
 }) => {
@@ -74,9 +68,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const completionPct = cards.length
     ? Math.round((owned.length / cards.length) * 100)
     : 0;
-  const claimedCount = rewards.filter((r) => r.claimed).length;
-  const nextClaimableDay = rewards.find((r) => !r.claimed)?.day ?? null;
-  const topThree = leaderboard.slice(0, 3);
 
   return (
   <main className="relative flex-1 min-h-0 overflow-y-auto bg-transparent flex flex-col">
