@@ -1,0 +1,1454 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Award,
+  Check,
+  ChevronRight,
+  Lock,
+  Plus,
+  Search,
+  Skull,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Swords,
+  User,
+  X,
+} from "lucide-react";
+import {
+  ActiveScreen,
+  BotOpponent,
+  FetishItem,
+  Performer,
+  Rarity,
+  UserProfile,
+} from "../types/game";
+import { GameCard, RARITY_CARD_STYLES } from "./GameCard";
+import { api, AvatarItem } from "../api/client";
+
+/* ───────────── Types you can move to ../types/game later ───────────── */
+
+export type LevelRewardKind = "gold" | "card" | "unlock" | "title";
+
+export interface LevelReward {
+  level: number;
+  kind: LevelRewardKind;
+  label: string;
+  /** Gold amount, used when kind === "gold" */
+  amount?: number;
+  claimed?: boolean;
+  /** Overrides the small tag above the label (e.g. "Milestone") */
+  tag?: string;
+}
+
+export interface SeasonVillain {
+  name: string;
+  title: string;
+  season: string;
+  imageUrl: string;
+  blurb?: string;
+}
+
+type ProfileTab = "rewards" | "cards";
+
+interface CollectionScreenProps {
+  ownedCards: Performer[];
+  isAdmin?: boolean;
+  onNavigate: (screen: ActiveScreen) => void;
+
+  /** Total cards in the catalog, for "9/89" and the completion stat */
+  catalogCount?: number;
+
+  playerName?: string;
+  playerImageUrl?: string;
+  /** expToNext = EXP needed to finish the current level */
+  level?: number;
+  exp?: number;
+  expToNext?: number;
+
+  /** Falls back to a placeholder track when omitted */
+  rewards?: LevelReward[];
+  onClaimLevelReward?: (level: number) => void;
+  onClaimAllLevelRewards?: () => void;
+
+  villain?: SeasonVillain;
+  bots?: BotOpponent[];
+  initialTab?: ProfileTab;
+  avatars?: AvatarItem[];
+  ownedAvatarIds?: string[];
+  currentAvatarId?: string;
+  onSelectAvatar?: (avatarId: string) => Promise<void> | void;
+  fetishes?: FetishItem[];
+  selectedFetish?: string;
+  relationshipSlots?: UserProfile["relationshipSlots"];
+  onSavePreferences?: (payload: {
+    fetish: string;
+    relationshipSlots: NonNullable<UserProfile["relationshipSlots"]>;
+  }) => Promise<void> | void;
+}
+
+/* ───────────── Shared style tokens (same as the dashboard) ───────────── */
+
+const CUT =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_16px),calc(100%_-_16px)_100%,0_100%)]";
+const CUT_SM =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_10px),calc(100%_-_10px)_100%,0_100%)]";
+const CTA_CUT =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_8px),calc(100%_-_8px)_100%,0_100%)]";
+const FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+const INPUT =
+  `bg-[#101216] border border-[#252830] text-white outline-none ` +
+  `focus:border-[var(--accent)] transition-colors ${FOCUS}`;
+const CARD_FIT =
+  "!w-full !min-w-0 !max-w-full !h-auto !max-h-none !min-h-[14rem] aspect-[8/11]";
+
+const RARITY_ORDER: Rarity[] = ["Legendary", "Epic", "Rare", "Common"];
+const STAT_BARS: { key: keyof Performer["attributes"]; label: string }[] = [
+  { key: "face", label: "Face" },
+  { key: "ass", label: "Ass" },
+  { key: "kink", label: "Kink" },
+  { key: "breasts", label: "Bust" },
+  { key: "nasty", label: "Nasty" },
+  { key: "pop", label: "Pop" },
+];
+const TABS: { id: ProfileTab; label: string }[] = [
+  { id: "rewards", label: "Rewards Path" },
+  { id: "cards", label: "All My Cards" },
+];
+const REWARD_TAGS: Record<LevelRewardKind, string> = {
+  gold: "Gold reward",
+  card: "Free card",
+  unlock: "Unlocks",
+  title: "New title",
+};
+
+const PLACEHOLDER_MILESTONES: Record<
+  number,
+  { kind: LevelRewardKind; label: string }
+> = {
+  5: { kind: "card", label: "Rare Card + Best of Five" },
+  10: { kind: "card", label: "Epic Card + New Title" },
+  15: { kind: "card", label: "Legendary Card" },
+  20: { kind: "card", label: "Legendary Card + Survival" },
+};
+
+function buildPlaceholderRewards(level: number): LevelReward[] {
+  const start = Math.max(1, level - 2);
+  return Array.from({ length: 9 }, (_, i): LevelReward => {
+    const lv = start + i;
+    const milestone = PLACEHOLDER_MILESTONES[lv];
+    if (milestone) {
+      return { level: lv, kind: milestone.kind, label: milestone.label, tag: "Milestone" };
+    }
+    const amount = 100 + lv * 50;
+    return { level: lv, kind: "gold", label: "Gold", amount };
+  });
+}
+
+/* ───────────── Flat SVG Gauges (no glow) ───────────── */
+
+function ExpRingGauge({
+  exp,
+  expToNext,
+  pct,
+}: {
+  exp: number;
+  expToNext: number;
+  pct: number;
+}) {
+  const size = 92;
+  const stroke = 7;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  // 260-degree open arc at bottom
+  const arcLength = circumference * (260 / 360);
+  const clampedPct = Math.max(0, Math.min(100, pct));
+  const filledLength = arcLength * (clampedPct / 100);
+
+  return (
+    <div className="relative w-[92px] h-[92px] shrink-0 flex items-center justify-center">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="rotate-[140deg]"
+        aria-hidden="true"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.09)"
+          strokeWidth={stroke}
+          strokeDasharray={`${arcLength} ${circumference}`}
+          strokeLinecap="butt"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth={stroke}
+          strokeDasharray={`${filledLength} ${circumference}`}
+          strokeLinecap="butt"
+          className="transition-all duration-300"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+        <span className="font-display text-sm font-black tabular-nums text-white">
+          {exp.toLocaleString()}
+          <span className="text-[10px] text-[#8e95a2]">/{expToNext.toLocaleString()}</span>
+        </span>
+        <span className="mt-1 text-[8px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
+          EXP
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ThreatArcGauge({ active }: { active: boolean }) {
+  // 4 flat segmented blocks forming a 180-degree semicircle
+  const pct = active ? 75 : 0;
+  const radius = 34;
+  const stroke = 6;
+  const arcLen = Math.PI * radius;
+  const fillLen = arcLen * (pct / 100);
+
+  return (
+    <div className="relative w-[88px] h-[52px] shrink-0 flex flex-col items-center justify-end">
+      <svg
+        width="88"
+        height="48"
+        viewBox="0 0 88 48"
+        className="overflow-visible"
+        aria-hidden="true"
+      >
+        <path
+          d="M 10 44 A 34 34 0 0 1 78 44"
+          fill="none"
+          stroke="rgba(255,255,255,0.1)"
+          strokeWidth={stroke}
+          strokeDasharray="24 4"
+        />
+        {active && (
+          <path
+            d="M 10 44 A 34 34 0 0 1 78 44"
+            fill="none"
+            stroke="#f43f5e"
+            strokeWidth={stroke}
+            strokeDasharray={`${fillLen} ${arcLen}`}
+          />
+        )}
+      </svg>
+      <span className="absolute bottom-0 text-[8px] font-black uppercase tracking-[0.2em] text-rose-400">
+        {active ? "Danger" : "Idle"}
+      </span>
+    </div>
+  );
+}
+
+/* ───────────── Small pieces ───────────── */
+
+const Coin: React.FC = () => (
+  <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[9px] font-extrabold flex items-center justify-center ring-1 ring-black/30 shrink-0">
+    G
+  </span>
+);
+
+function Art({
+  src,
+  alt,
+  className,
+  fallback,
+}: {
+  src: string;
+  alt: string;
+  className: string;
+  fallback: React.ReactNode;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) {
+    return <div className="absolute inset-0 grid place-items-center">{fallback}</div>;
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      draggable={false}
+      decoding="async"
+      onError={() => setFailedSrc(src)}
+      className={className}
+    />
+  );
+}
+
+function RewardIcon({ kind, inverted }: { kind: LevelRewardKind; inverted: boolean }) {
+  const tone = inverted ? "text-[var(--accent-fg)]" : "text-[var(--accent)]";
+  if (kind === "gold") return <Coin />;
+  if (kind === "card") return <Sparkles className={`w-4 h-4 shrink-0 ${tone}`} />;
+  if (kind === "unlock") return <Swords className={`w-4 h-4 shrink-0 ${tone}`} />;
+  return <Award className={`w-4 h-4 shrink-0 ${tone}`} />;
+}
+
+function formatRewardTitle(reward: LevelReward): string {
+  return reward.kind === "gold" && reward.amount !== undefined
+    ? `${reward.amount.toLocaleString()} Gold`
+    : reward.label;
+}
+
+function RewardRow({
+  reward,
+  level,
+  expRemaining,
+  onClaim,
+}: {
+  reward: LevelReward;
+  level: number;
+  expRemaining: number;
+  onClaim?: (level: number) => void;
+}) {
+  const state = reward.claimed
+    ? "claimed"
+    : reward.level <= level
+    ? "claimable"
+    : "locked";
+  const isNext = state === "locked" && reward.level === level + 1;
+  const isMilestone =
+    reward.tag?.toLowerCase() === "milestone" || reward.kind === "card";
+  const tag = reward.tag ?? REWARD_TAGS[reward.kind];
+  const title = formatRewardTitle(reward);
+
+  const shell =
+    state === "claimable"
+      ? "bg-[#101216] border-[var(--accent)]/70"
+      : state === "claimed"
+      ? "bg-[#101216] border-[#252830] opacity-50"
+      : isMilestone
+      ? "bg-[#181b22] border-white/65"
+      : "bg-[#101216] border-[#252830]";
+
+  return (
+    <div
+      className={`relative flex items-center gap-3 border px-3 py-2.5 transition-colors ${CUT_SM} ${shell}`}
+    >
+      <span
+        className={`w-14 h-10 shrink-0 flex items-center justify-center font-display text-sm font-black italic tabular-nums border ${
+          isMilestone && state !== "claimed"
+            ? "bg-[#0b0c0e] text-white border-white/40"
+            : "bg-[#0b0c0e] text-white border-[#252830]"
+        }`}
+      >
+        LVL {reward.level}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block text-[9px] font-black uppercase tracking-[0.2em] ${
+            isMilestone && state !== "claimed" ? "text-white/75" : "text-[#8e95a2]"
+          }`}
+        >
+          {tag}
+        </span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-xs sm:text-sm font-bold truncate text-white">
+          <RewardIcon kind={reward.kind} inverted={false} />
+          <span className="truncate">{title}</span>
+        </span>
+      </span>
+
+      {state === "claimed" && (
+        <span className="shrink-0 inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
+          <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+          Claimed
+        </span>
+      )}
+
+      {state === "claimable" &&
+        (onClaim ? (
+          <button
+            type="button"
+            onClick={() => onClaim(reward.level)}
+            className={`shrink-0 h-8 px-3 bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-black italic uppercase tracking-wider flex items-center gap-1 transition cursor-pointer hover:brightness-110 active:scale-[0.98] ${CTA_CUT} ${FOCUS}`}
+          >
+            Claim
+            <ChevronRight className="w-3 h-3 stroke-[3]" />
+          </button>
+        ) : (
+          <span className="shrink-0 text-[9px] font-black uppercase tracking-[0.2em] text-[var(--accent)]">
+            Unclaimed
+          </span>
+        ))}
+
+      {state === "locked" && (
+        <span className="shrink-0 text-right">
+          {isNext && (
+            <span className="block text-[10px] font-black tabular-nums text-[var(--accent)]">
+              {expRemaining.toLocaleString()} EXP to go
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
+            {isMilestone ? (
+              <Star className="w-3.5 h-3.5 text-white fill-white" />
+            ) : (
+              <>
+                <Lock className="w-3 h-3" />
+                Locked
+              </>
+            )}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/* ───────────── Screen ───────────── */
+
+export const CollectionScreen: React.FC<CollectionScreenProps> = ({
+  ownedCards,
+  isAdmin = false,
+  onNavigate,
+  catalogCount,
+  playerName = "Player",
+  playerImageUrl = `${import.meta.env.BASE_URL}assets/player-character.png`,
+  level = 1,
+  exp = 0,
+  expToNext = 100,
+  rewards,
+  onClaimLevelReward,
+  onClaimAllLevelRewards,
+  villain: suppliedVillain,
+  bots = [],
+  initialTab = "cards",
+  avatars = [],
+  ownedAvatarIds = [],
+  currentAvatarId = "",
+  onSelectAvatar,
+  fetishes = [],
+  selectedFetish = "",
+  relationshipSlots = [],
+  onSavePreferences,
+}) => {
+  const [tab, setTab] = useState<ProfileTab>(initialTab);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+  const [showPreferences, setShowPreferences] = useState(false);
+  const [preferenceFetish, setPreferenceFetish] = useState(selectedFetish);
+  const [preferenceSlots, setPreferenceSlots] = useState<
+    NonNullable<UserProfile["relationshipSlots"]>
+  >(
+    [1, 2, 3].map((slot) => {
+      const saved = relationshipSlots.find((x) => x.slot === slot);
+      return { slot, cardId: saved?.cardId ?? null, role: saved?.role ?? "" };
+    })
+  );
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [activePreferenceSlot, setActivePreferenceSlot] = useState(1);
+  const [liveVillain, setLiveVillain] = useState<SeasonVillain | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.seasons
+      .list()
+      .then(({ seasons }) => {
+        if (!active) return;
+        const current = seasons.find((season) => season.status === "active");
+        if (!current) {
+          setLiveVillain(null);
+          return;
+        }
+        const encounter =
+          current.encounters.find((item) => item.type === "final_boss") ??
+          current.encounters.find((item) => item.type === "elite");
+        const bot = encounter
+          ? bots.find((item) => item.id === encounter.botId)
+          : undefined;
+        if (!current || !encounter) {
+          setLiveVillain(null);
+          return;
+        }
+        setLiveVillain({
+          name: bot?.name ?? encounter.name,
+          title: bot?.title ?? "Season Final Encounter",
+          season: current.name,
+          imageUrl: bot?.bannerUrl || bot?.avatarUrl || current.bannerUrl || "",
+          blurb: bot?.bio || encounter.description || current.description,
+        });
+      })
+      .catch(() => {
+        if (active) setLiveVillain(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bots]);
+
+  const villain = suppliedVillain ?? liveVillain;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"ovr-desc" | "ovr-asc" | "name-asc">("ovr-desc");
+  const [selectedRarities, setSelectedRarities] = useState<Rarity[]>([]);
+  const [selectedSeries, setSelectedSeries] = useState("all");
+  const [selectedCountry, setSelectedCountry] = useState("all");
+  const [selectedId, setSelectedId] = useState(ownedCards[0]?.id ?? "");
+  const [visibleCount, setVisibleCount] = useState(24);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+
+  useEffect(() => {
+    setVisibleCount(24);
+  }, [searchQuery, sortBy, selectedRarities, selectedSeries, selectedCountry]);
+  const [popupCard, setPopupCard] = useState<Performer | null>(null);
+
+  const allSeries = useMemo(
+    () => Array.from(new Set(ownedCards.map((c) => c.series))).filter(Boolean),
+    [ownedCards]
+  );
+  const allCountries = useMemo(
+    () => Array.from(new Set(ownedCards.map((c) => c.countryCode))).filter(Boolean),
+    [ownedCards]
+  );
+  const rarityCounts = useMemo(() => {
+    const counts: Record<Rarity, number> = {
+      Legendary: 0,
+      Epic: 0,
+      Rare: 0,
+      Common: 0,
+    };
+    ownedCards.forEach((c) => {
+      counts[c.rarity] += 1;
+    });
+    return counts;
+  }, [ownedCards]);
+
+  const filteredCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ownedCards
+      .filter((card) => {
+        if (selectedRarities.length > 0 && !selectedRarities.includes(card.rarity))
+          return false;
+        if (selectedSeries !== "all" && card.series !== selectedSeries) return false;
+        if (selectedCountry !== "all" && card.countryCode !== selectedCountry) return false;
+        if (q) {
+          const match =
+            card.name.toLowerCase().includes(q) ||
+            card.series.toLowerCase().includes(q) ||
+            card.countryCode.toLowerCase().includes(q);
+          if (!match) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === "ovr-desc") return b.overall - a.overall;
+        if (sortBy === "ovr-asc") return a.overall - b.overall;
+        return a.name.localeCompare(b.name);
+      });
+  }, [ownedCards, searchQuery, sortBy, selectedRarities, selectedSeries, selectedCountry]);
+
+  useEffect(() => {
+    if (filteredCards.length > 0 && !filteredCards.some((c) => c.id === selectedId)) {
+      setSelectedId(filteredCards[0].id);
+    }
+  }, [filteredCards, selectedId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPopupCard(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const toggleRarity = (r: Rarity) => {
+    setSelectedRarities((prev) =>
+      prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]
+    );
+  };
+  const resetFilters = () => {
+    setSearchQuery("");
+    setSortBy("ovr-desc");
+    setSelectedRarities([]);
+    setSelectedSeries("all");
+    setSelectedCountry("all");
+  };
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    selectedRarities.length > 0 ||
+    selectedSeries !== "all" ||
+    selectedCountry !== "all";
+
+  // Profile numbers, all derived from props
+  const squadOvr = ownedCards.length
+    ? Math.round(ownedCards.reduce((s, c) => s + c.overall, 0) / ownedCards.length)
+    : 0;
+  const completionPct =
+    catalogCount && catalogCount > 0
+      ? Math.round((ownedCards.length / catalogCount) * 100)
+      : null;
+  const expPct = expToNext > 0 ? Math.min(100, Math.round((exp / expToNext) * 100)) : 0;
+  const expRemaining = Math.max(0, expToNext - exp);
+
+  const rewardRows = useMemo(
+    () => rewards ?? buildPlaceholderRewards(level),
+    [rewards, level]
+  );
+  const claimable = rewardRows.filter((r) => !r.claimed && r.level <= level);
+  // Promote the primary claimable reward to the top full-width accent banner
+  const featuredClaim = claimable[0] ?? null;
+  const gridRewards = featuredClaim
+    ? rewardRows.filter((r) => r.level !== featuredClaim.level)
+    : rewardRows;
+
+  return (
+    <main className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden bg-transparent text-white">
+      <div className="max-w-[1400px] w-full h-full mx-auto px-4 sm:px-6 pt-4 pb-28 lg:pb-6 flex flex-col gap-4">
+        {/* ── Top bar: title, squad stats, Extras ── */}
+        <header className="anim-enter-top flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <h1 className="font-display text-xl sm:text-2xl font-black italic uppercase tracking-tight">
+            Player Profile
+          </h1>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center border border-[#252830] bg-[#15171c]/90 divide-x divide-[#252830] overflow-hidden">
+              <div className="px-3 sm:px-4 py-2.5">
+                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
+                  Squad
+                </div>
+                <div className="mt-0.5 font-display text-lg font-black tabular-nums leading-none">
+                  {squadOvr}
+                  <span className="ml-1 text-[10px] text-[var(--accent)]">OVR</span>
+                </div>
+              </div>
+              <div className="px-3 sm:px-4 py-2.5">
+                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
+                  Cards
+                </div>
+                <div className="mt-0.5 font-display text-lg font-black tabular-nums leading-none">
+                  {ownedCards.length}
+                  {catalogCount ? (
+                    <span className="text-xs text-[#8e95a2]">/{catalogCount}</span>
+                  ) : null}
+                </div>
+              </div>
+              {completionPct !== null && (
+                <div className="hidden md:block px-4 py-2.5">
+                  <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
+                    Complete
+                  </div>
+                  <div className="mt-0.5 font-display text-lg font-black tabular-nums leading-none">
+                    {completionPct}%
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate("admin")}
+                aria-label="Open Extras"
+                title="Extras — card catalog, TPDB imports, settings"
+                className={`flex items-center gap-2 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] px-3.5 py-2.5 transition-colors active:scale-95 cursor-pointer ${FOCUS}`}
+              >
+                <SlidersHorizontal className="w-5 h-5" />
+                <span className="hidden sm:inline text-sm font-bold">Extras</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* ── Body: stacked bento rail (left) + tabbed panel (right) ── */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          {/* Left rail: two stacked horizontal bento cards */}
+          <aside className="lg:col-span-5 flex flex-col gap-4 lg:h-full lg:min-h-0">
+            {/* 1) Player Bento Card */}
+            <div
+              className={`anim-enter-left relative overflow-hidden border border-[#252830] bg-[#15171c] flex flex-row flex-1 min-h-[235px] ${CUT}`}
+            >
+              {/* Left 3/4 portrait crop */}
+              <div className="relative w-[38%] sm:w-[40%] shrink-0 overflow-hidden bg-[#101216] border-r border-[#252830]">
+                <Art
+                  src={playerImageUrl}
+                  alt={`${playerName} character`}
+                  className="absolute inset-0 w-full h-full object-cover object-top select-none"
+                  fallback={<User className="w-10 h-10 text-[#3a404d]" />}
+                />
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#15171c] to-transparent" />
+              </div>
+
+              {/* Right player stats, gauge & actions */}
+              <div className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3">
+                {/* Badge + Name */}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="shrink-0 bg-[var(--accent)] text-[var(--accent-fg)] px-2 py-1 text-[10px] font-black uppercase tracking-[0.16em] leading-none">
+                    LVL {level}
+                  </span>
+                  <h2 className="font-display text-lg sm:text-2xl font-black italic uppercase tracking-tight leading-none truncate">
+                    {playerName}
+                  </h2>
+                </div>
+
+                {/* Circular EXP Gauge + next level readout */}
+                <div className="flex items-center gap-4">
+                  <ExpRingGauge exp={exp} expToNext={expToNext} pct={expPct} />
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
+                      Next Level
+                    </div>
+                    <div className="mt-0.5 font-display text-base sm:text-lg font-black italic uppercase text-white leading-tight">
+                      LVL {level + 1}
+                    </div>
+                    <div className="mt-1 text-[11px] font-bold tabular-nums text-[var(--accent)]">
+                      {expRemaining.toLocaleString()} EXP left
+                    </div>
+                  </div>
+                </div>
+
+                {/* Flat esports action buttons */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarPicker(true)}
+                    className={`h-8 px-2.5 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-[10px] font-black uppercase tracking-[0.12em] text-zinc-300 hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer truncate ${FOCUS}`}
+                  >
+                    <User className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Avatar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreferenceFetish(selectedFetish);
+                      setPreferenceSlots(
+                        [1, 2, 3].map((slot) => {
+                          const saved = relationshipSlots.find((x) => x.slot === slot);
+                          return {
+                            slot,
+                            cardId: saved?.cardId ?? null,
+                            role: saved?.role ?? "",
+                          };
+                        })
+                      );
+                      setShowPreferences(true);
+                    }}
+                    className={`h-8 px-2.5 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-[10px] font-black uppercase tracking-[0.12em] text-zinc-300 hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer truncate ${FOCUS}`}
+                  >
+                    <span className="truncate">Story Prefs</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 2) Season Villain Bento Card */}
+            <div
+              style={{ animationDelay: "70ms" }}
+              className={`anim-enter-left relative overflow-hidden border border-rose-500/25 bg-gradient-to-br from-[#231015] via-[#171115] to-[#121318] flex flex-row flex-1 min-h-[215px] ${CUT}`}
+            >
+              {/* Left 3/4 villain portrait crop */}
+              <div className="relative w-[38%] sm:w-[40%] shrink-0 overflow-hidden bg-[#120b0e] border-r border-rose-500/20">
+                {villain ? (
+                  <Art
+                    src={villain.imageUrl}
+                    alt={villain.name}
+                    className="absolute inset-0 w-full h-full object-cover object-top select-none"
+                    fallback={<Skull className="w-10 h-10 text-rose-500/40" />}
+                  />
+                ) : (
+                  <div className="absolute inset-0 grid place-items-center">
+                    <Skull className="h-10 w-10 text-zinc-600" />
+                  </div>
+                )}
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#171115] to-transparent" />
+              </div>
+
+              {/* Right villain lore + flat threat arc gauge */}
+              <div className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 bg-rose-500/90 text-white px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.18em]">
+                      Season Villain
+                    </span>
+                    {villain?.season && (
+                      <span className="text-[9px] font-black uppercase tracking-[0.18em] text-rose-300/75 truncate">
+                        {villain.season}
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="mt-2 font-display text-lg sm:text-2xl font-black italic uppercase tracking-tight leading-none text-rose-400 truncate">
+                    {villain?.name ?? "No Active Villain"}
+                  </h3>
+                  <div className="mt-1 text-[11px] font-bold uppercase tracking-wider text-zinc-300 truncate">
+                    {villain?.title ?? "Next campaign pending"}
+                  </div>
+                  {villain?.blurb && (
+                    <p className="mt-1 text-[11px] text-[#9ca3af] leading-snug line-clamp-2">
+                      {villain.blurb}
+                    </p>
+                  )}
+                </div>
+
+                {/* Flat semicircle threat gauge */}
+                <div className="flex items-end justify-between gap-3 pt-1">
+                  <ThreatArcGauge active={Boolean(villain)} />
+                  <span className="text-[9px] font-black uppercase tracking-[0.18em] text-rose-300/60">
+                    {villain ? "Active Threat" : "Standby"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Right panel */}
+          <section
+            style={{ animationDelay: "90ms" }}
+            className={`anim-enter-right lg:col-span-7 relative border border-[#252830] bg-[#15171c] flex flex-col lg:h-full lg:min-h-0 ${CUT}`}
+          >
+            {/* Tabs */}
+            <div
+              role="tablist"
+              aria-label="Profile sections"
+              className="shrink-0 flex items-stretch border-b border-[#252830]"
+            >
+              {TABS.map((t) => {
+                const active = tab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    id={`tab-${t.id}`}
+                    aria-selected={active}
+                    aria-controls={`panel-${t.id}`}
+                    onClick={() => setTab(t.id)}
+                    className={`relative flex-1 sm:flex-none px-4 sm:px-6 py-3.5 font-display text-sm sm:text-base font-black italic uppercase tracking-tight transition-colors cursor-pointer ${FOCUS} ${
+                      active ? "text-white" : "text-[#8e95a2] hover:text-white"
+                    }`}
+                  >
+                    {t.label}
+                    {t.id === "cards" && (
+                      <span className="ml-2 bg-[#0b0c0e] text-[var(--accent)] text-[10px] font-black px-1.5 py-0.5 rounded tabular-nums align-middle not-italic">
+                        {ownedCards.length}
+                        {catalogCount ? `/${catalogCount}` : ""}
+                      </span>
+                    )}
+                    {t.id === "rewards" && claimable.length > 0 && (
+                      <span className="ml-2 bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-black px-1.5 py-0.5 rounded tabular-nums align-middle not-italic">
+                        {claimable.length}
+                      </span>
+                    )}
+                    {active && (
+                      <span className="absolute inset-x-0 bottom-0 h-[3px] bg-[var(--accent)]" />
+                    )}
+                  </button>
+                );
+              })}
+
+              <span className="hidden sm:block flex-1" />
+
+              {tab === "rewards" && onClaimAllLevelRewards && claimable.length > 1 && (
+                <button
+                  type="button"
+                  onClick={onClaimAllLevelRewards}
+                  className={`hidden sm:inline-flex items-center gap-1.5 self-center mr-3 h-8 px-3 bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-black italic uppercase tracking-wider transition cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
+                >
+                  Claim all ({claimable.length})
+                  <ChevronRight className="w-3 h-3 stroke-[3]" />
+                </button>
+              )}
+            </div>
+
+            {/* Panel body */}
+            <div
+              role="tabpanel"
+              id={`panel-${tab}`}
+              aria-labelledby={`tab-${tab}`}
+              className="flex-1 min-h-0 flex flex-col"
+            >
+              {tab === "rewards" ? (
+                <div className="flex-1 min-h-0 lg:overflow-y-auto p-3 sm:p-4 flex flex-col gap-3">
+                  {onClaimAllLevelRewards && claimable.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={onClaimAllLevelRewards}
+                      className={`sm:hidden w-full h-10 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer ${CTA_CUT} ${FOCUS}`}
+                    >
+                      Claim all ({claimable.length})
+                      <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
+                    </button>
+                  )}
+
+                  {/* Full-width featured claim banner */}
+                  {featuredClaim && (
+                    <div
+                      className={`flex items-center justify-between gap-3 bg-[var(--accent)] text-[var(--accent-fg)] px-4 py-3 ${CUT_SM}`}
+                    >
+                      <div className="min-w-0 flex items-center gap-3">
+                        <span className="font-display text-lg sm:text-xl font-black italic uppercase tracking-tight whitespace-nowrap">
+                          LVL {featuredClaim.level} — {formatRewardTitle(featuredClaim)}
+                        </span>
+                      </div>
+
+                      {onClaimLevelReward ? (
+                        <button
+                          type="button"
+                          onClick={() => onClaimLevelReward(featuredClaim.level)}
+                          className={`shrink-0 h-9 px-4 bg-[#0b0c0e] text-[var(--accent)] text-xs font-black italic uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer hover:brightness-125 active:scale-[0.98] ${CTA_CUT} ${FOCUS}`}
+                        >
+                          Claim
+                          <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
+                        </button>
+                      ) : (
+                        <span className="shrink-0 bg-[#0b0c0e] text-[var(--accent)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em]">
+                          Unclaimed
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Milestone & reward 2-col grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {gridRewards.map((reward) => (
+                      <RewardRow
+                        key={reward.level}
+                        reward={reward}
+                        level={level}
+                        expRemaining={expRemaining}
+                        onClaim={onClaimLevelReward}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Toolbar: search, sort, rarity chips, series/country */}
+                  <div className="shrink-0 px-3 sm:px-4 pt-3 sm:pt-4 flex flex-col gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 min-w-0">
+                        <Search className="w-4 h-4 text-[#8e95a2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search by name, series, country..."
+                          aria-label="Search cards"
+                          className={`w-full h-10 pl-9 pr-8 text-xs placeholder:text-[#8e95a2] ${INPUT}`}
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            aria-label="Clear search"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8e95a2] hover:text-white cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <select
+                        value={sortBy}
+                        onChange={(e) =>
+                          setSortBy(e.target.value as "ovr-desc" | "ovr-asc" | "name-asc")
+                        }
+                        aria-label="Sort cards"
+                        className={`h-10 px-2.5 text-xs font-medium text-zinc-300 cursor-pointer ${INPUT}`}
+                      >
+                        <option value="ovr-desc" className="bg-[#14161d] text-white">
+                          Highest OVR
+                        </option>
+                        <option value="ovr-asc" className="bg-[#14161d] text-white">
+                          Lowest OVR
+                        </option>
+                        <option value="name-asc" className="bg-[#14161d] text-white">
+                          Name A–Z
+                        </option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowMobileFilters((v) => !v)}
+                        aria-expanded={showMobileFilters}
+                        className={`lg:hidden h-10 px-3 border flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${FOCUS} ${
+                          showMobileFilters || hasActiveFilters
+                            ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
+                            : "border-[#252830] bg-[#101216] text-[#9ca3af]"
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span className="hidden xs:inline">Filters</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("shop")}
+                        aria-label="Get Cards"
+                        className={`h-10 px-3 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
+                      >
+                        <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                        <span className="hidden sm:inline">Get Cards</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {RARITY_ORDER.map((r) => {
+                        const active = selectedRarities.includes(r);
+                        return (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => toggleRarity(r)}
+                            aria-pressed={active}
+                            className={`h-8 px-2.5 border text-[10px] font-black uppercase tracking-[0.16em] flex items-center gap-2 transition cursor-pointer ${FOCUS} ${
+                              active
+                                ? "border-[var(--accent)] bg-[var(--accent)]/10 text-white"
+                                : "border-[#252830] bg-[#101216] text-[#8e95a2] hover:text-white"
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${RARITY_CARD_STYLES[r].swatch}`}
+                            />
+                            {r}
+                            <span className="tabular-nums text-[9px] opacity-60">
+                              {rarityCounts[r]}
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="h-8 px-2 text-[10px] font-black uppercase tracking-[0.18em] text-[var(--accent)] hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+
+                      <div
+                        className={`${
+                          showMobileFilters ? "grid" : "hidden"
+                        } lg:flex grid-cols-2 gap-2 w-full lg:w-auto lg:ml-auto items-center`}
+                      >
+                        {allSeries.length > 0 && (
+                          <select
+                            value={selectedSeries}
+                            onChange={(e) => setSelectedSeries(e.target.value)}
+                            aria-label="Filter by series"
+                            className={`h-8 px-2 text-xs text-zinc-300 cursor-pointer lg:w-36 ${INPUT}`}
+                          >
+                            <option value="all" className="bg-[#14161d] text-white">
+                              All Series
+                            </option>
+                            {allSeries.map((s) => (
+                              <option key={s} value={s} className="bg-[#14161d] text-white">
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {allCountries.length > 0 && (
+                          <select
+                            value={selectedCountry}
+                            onChange={(e) => setSelectedCountry(e.target.value)}
+                            aria-label="Filter by country"
+                            className={`h-8 px-2 text-xs text-zinc-300 cursor-pointer lg:w-36 ${INPUT}`}
+                          >
+                            <option value="all" className="bg-[#14161d] text-white">
+                              All Countries
+                            </option>
+                            {allCountries.map((c) => (
+                              <option key={c} value={c} className="bg-[#14161d] text-white">
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Grid */}
+                  <div className="flex-1 min-h-0 lg:overflow-y-auto px-3 sm:px-4 py-3 sm:py-4">
+                    {filteredCards.length === 0 ? (
+                      <div className="m-auto py-16 text-center">
+                        <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
+                          {ownedCards.length === 0
+                            ? "Your collection is empty"
+                            : "No cards match your filter"}
+                        </p>
+                        {ownedCards.length === 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate("shop")}
+                            className={`mt-3 h-10 px-4 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer ${CTA_CUT} ${FOCUS}`}
+                          >
+                            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                            Get Cards
+                          </button>
+                        ) : (
+                          hasActiveFilters && (
+                            <button
+                              type="button"
+                              onClick={resetFilters}
+                              className="mt-3 text-xs font-bold text-[var(--accent)] hover:underline cursor-pointer"
+                            >
+                              Reset filters
+                            </button>
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                          {filteredCards.slice(0, visibleCount).map((card, index) => (
+                            <div
+                              key={card.id}
+                              style={{ animationDelay: `${Math.min(index, 11) * 35 + 60}ms` }}
+                              className="anim-enter-bottom min-w-0"
+                            >
+                              <GameCard
+                                card={card}
+                                selected={selectedId === card.id}
+                                className={CARD_FIT}
+                                onClick={() => {
+                                  setSelectedId(card.id);
+                                  setPopupCard(card);
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        {filteredCards.length > visibleCount && (
+                          <div className="mt-4 flex justify-center">
+                            <button
+                              type="button"
+                              onClick={() => setVisibleCount((n) => n + 24)}
+                              className="h-10 px-5 border border-[#252830] bg-[#14161d] hover:border-[var(--accent)] text-xs font-black uppercase tracking-wider text-zinc-200 transition cursor-pointer"
+                            >
+                              Load More Cards ({filteredCards.length - visibleCount} remaining)
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* ── Card inspector ── */}
+      {popupCard && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPopupCard(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={popupCard.name}
+            className={`anim-enter-bottom relative w-full max-w-sm border border-[#252830] bg-[#14161d] p-5 shadow-2xl flex flex-col gap-4 ${CUT}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPopupCard(null)}
+              aria-label="Close"
+              className={`absolute right-3 top-3 w-8 h-8 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] flex items-center justify-center transition-colors cursor-pointer ${FOCUS}`}
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3.5 pr-8">
+              <div
+                className={`w-14 h-20 p-[2px] bg-gradient-to-br ${
+                  RARITY_CARD_STYLES[popupCard.rarity].borderGradient
+                } shrink-0`}
+              >
+                <img
+                  src={popupCard.portraitUrl}
+                  alt={popupCard.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)]">
+                  {popupCard.rarity} · OVR {popupCard.overall}
+                </span>
+                <h3 className="font-display text-base font-black italic uppercase truncate leading-tight mt-0.5">
+                  {popupCard.name}
+                </h3>
+                <p className="text-xs text-[#9ca3af] truncate mt-0.5">
+                  {popupCard.series} · {popupCard.year}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 py-1">
+              {STAT_BARS.map(({ key, label }) => {
+                const val = popupCard.attributes[key] ?? 80;
+                const pct = Math.max(0, Math.min(100, val));
+                return (
+                  <div key={key} className="grid grid-cols-12 items-center gap-2 text-xs">
+                    <span className="col-span-3 text-[#8e95a2] text-[10px] font-black uppercase tracking-[0.14em]">
+                      {label}
+                    </span>
+                    <div className="col-span-7 h-1.5 bg-white/[0.08] overflow-hidden">
+                      <div
+                        className="h-full bg-[var(--accent)] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="col-span-2 text-right font-bold tabular-nums text-[11px]">
+                      {val}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className={`grid ${isAdmin ? "grid-cols-3" : "grid-cols-2"} gap-2 pt-1`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPopupCard(null);
+                  onNavigate("battle");
+                }}
+                className={`h-9 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 transition ${CTA_CUT} ${FOCUS}`}
+              >
+                Battle
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPopupCard(null);
+                  onNavigate("shop");
+                }}
+                className={`h-9 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-white text-xs font-bold cursor-pointer transition-colors ${FOCUS}`}
+              >
+                Market
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPopupCard(null);
+                    onNavigate("admin");
+                  }}
+                  className={`h-9 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-white text-xs font-bold cursor-pointer transition-colors ${FOCUS}`}
+                >
+                  Extras
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Story Preferences Modal ── */}
+      {showPreferences && (
+        <div className="fixed inset-0 z-[81] grid place-items-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d1014] p-5 shadow-2xl">
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-black">Story preferences</h3>
+                <p className="mt-1 text-xs text-zinc-500">
+                  These settings personalize compatible dialogue. Relationship slots are private to your profile.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowPreferences(false)}
+                className="rounded-lg p-2 text-zinc-400 hover:bg-white/5"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <label className="block text-xs font-bold text-zinc-300">
+              Dialogue preference
+              <select
+                value={preferenceFetish}
+                onChange={(e) => setPreferenceFetish(e.target.value)}
+                className="mt-2 h-10 w-full rounded-lg border border-white/10 bg-[#101216] px-3 text-xs text-white"
+              >
+                <option value="">No preference</option>
+                {fetishes.map((f) => (
+                  <option key={f.id} value={f.name}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="mt-5">
+              <div className="text-xs font-bold text-zinc-300">Three story connections</div>
+              <p className="mt-1 text-[10px] text-zinc-500">
+                Choose a character and type any label you want. Suggestions are optional.
+              </p>
+              <div className="mt-2 space-y-2">
+                {preferenceSlots.map((slot) => (
+                  <div
+                    key={slot.slot}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,140px)] gap-2"
+                  >
+                    <select
+                      value={slot.cardId ?? ""}
+                      onFocus={() => setActivePreferenceSlot(slot.slot)}
+                      onChange={(e) =>
+                        setPreferenceSlots((prev) =>
+                          prev.map((x) =>
+                            x.slot === slot.slot
+                              ? { ...x, cardId: e.target.value || null }
+                              : x
+                          )
+                        )
+                      }
+                      className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#101216] px-2 text-[11px] text-white"
+                    >
+                      <option value="">Slot {slot.slot} · Empty</option>
+                      {ownedCards
+                        .filter(
+                          (card) =>
+                            card.id === slot.cardId ||
+                            !preferenceSlots.some(
+                              (other) => other.slot !== slot.slot && other.cardId === card.id
+                            )
+                        )
+                        .map((card) => (
+                          <option key={card.id} value={card.id}>
+                            {card.name}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      value={slot.role}
+                      maxLength={40}
+                      onFocus={() => setActivePreferenceSlot(slot.slot)}
+                      onChange={(e) =>
+                        setPreferenceSlots((prev) =>
+                          prev.map((x) =>
+                            x.slot === slot.slot ? { ...x, role: e.target.value } : x
+                          )
+                        )
+                      }
+                      placeholder="Your custom label"
+                      className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#101216] px-2 text-[11px] text-white"
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[9px] text-zinc-600">
+                  Suggestions for slot {activePreferenceSlot}:
+                </span>
+                {["Best friend", "Rival", "Mentor", "Roommate"].map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() =>
+                      setPreferenceSlots((prev) =>
+                        prev.map((item) =>
+                          item.slot === activePreferenceSlot
+                            ? { ...item, role: label }
+                            : item
+                        )
+                      )
+                    }
+                    className="rounded-full border border-white/10 px-2 py-1 text-[9px] text-zinc-400 hover:border-[var(--accent)] hover:text-white"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setShowPreferences(false)}
+                className="rounded-lg px-3 py-2 text-xs font-bold text-zinc-400 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={savingPreferences}
+                onClick={async () => {
+                  setSavingPreferences(true);
+                  try {
+                    await onSavePreferences?.({
+                      fetish: preferenceFetish,
+                      relationshipSlots: preferenceSlots,
+                    });
+                    setShowPreferences(false);
+                  } finally {
+                    setSavingPreferences(false);
+                  }
+                }}
+                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-black text-black disabled:opacity-50"
+              >
+                {savingPreferences ? "Saving…" : "Save preferences"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Avatar Picker Modal ── */}
+      {showAvatarPicker && (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d1014] p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-black">Change player avatar</h3>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Only free or already-owned avatars can be selected here. Premium avatars are available in the Market.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowAvatarPicker(false)}
+                className="rounded-lg p-2 text-zinc-400 hover:bg-white/5"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
+              {avatars
+                .filter((a) => a.price === 0 || ownedAvatarIds.includes(a.id))
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={async () => {
+                      await onSelectAvatar?.(a.id);
+                      setShowAvatarPicker(false);
+                    }}
+                    className={`overflow-hidden rounded-xl border text-left ${
+                      currentAvatarId === a.id ? "border-[var(--accent)]" : "border-white/10"
+                    }`}
+                  >
+                    <div className="aspect-[3/4] bg-[#15191f]">
+                      <img
+                        src={a.imageUrl}
+                        alt={a.name}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
+                    <div className="p-2 text-xs font-bold">
+                      {a.name}
+                      {currentAvatarId === a.id ? (
+                        <span className="ml-1 text-[var(--accent)]">· Selected</span>
+                      ) : null}
+                    </div>
+                  </button>
+                ))}
+            </div>
+            {avatars.filter((a) => a.price === 0 || ownedAvatarIds.includes(a.id))
+              .length === 0 && (
+              <p className="py-8 text-center text-xs text-zinc-500">
+                No selectable avatars are available yet.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+};

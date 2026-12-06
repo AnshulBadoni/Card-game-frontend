@@ -1,0 +1,641 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { api, getAuthToken, setAuthToken } from "./api/client";
+import { AuthScreen } from "./components/AuthScreen";
+import { SettingsModal } from "./components/SettingsModal";
+import { TopHudBar } from "./components/TopHudBar";
+import { applyThemePreset, loadSavedThemeId } from "./utils/theme";
+import { BottomNav } from "./components/BottomNav";
+import { DashboardScreen } from "./components/DashboardScreen";
+import { ShopScreen } from "./components/ShopScreen";
+import { CollectionScreen } from "./components/CollectionScreen";
+import { StoryScreen } from "./components/StoryScreen";
+import { AdminPage } from "./components/AdminPage";
+import { SeasonScreen } from "./components/SeasonScreen";
+import { InboxModal } from "./components/InboxModal";
+import { BattlePage } from "./components/battle/BattlePage";
+import { OnboardingModal } from "./components/OnboardingModal";
+import { BellRing, X } from "lucide-react";
+import type { SeasonData, SeasonEncounter } from "./api/client";
+import {
+  ActiveScreen,
+  BotOpponent,
+  ClubEvent,
+  FetishItem,
+  Performer,
+  StoryChapter,
+  TransactionItem,
+  UserProfile,
+} from "./types/game";
+
+const OFFLINE_CACHE_KEY = "acc_offline_game_snapshot_v1";
+
+const CLUB_EVENTS: ClubEvent[] = [
+  { id: "ev-1", title: "First Season", timeLeft: "2d 14h left", tag: "RANKED" },
+  { id: "ev-2", title: "Midnight Series Drop", timeLeft: "5d 02h left", tag: "SEASON" },
+];
+
+const SCREEN_TO_PATH: Record<ActiveScreen, string> = {
+  dashboard: "/",
+  shop: "/market",
+  collection: "/my-cards",
+  battle: "/battle",
+  stories: "/stories",
+  admin: "/extras",
+  season: "/season",
+};
+
+function pathToScreen(pathname: string): ActiveScreen {
+  const clean = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  const found = (Object.entries(SCREEN_TO_PATH) as [ActiveScreen, string][]).find(
+    ([, p]) => p === clean
+  );
+  return found ? found[0] : "dashboard";
+}
+
+export const App: React.FC = () => {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [offlineSession, setOfflineSession] = useState(false);
+  const [bootstrapping, setBootstrapping] = useState<boolean>(() =>
+    Boolean(getAuthToken())
+  );
+  const [screen, setScreen] = useState<ActiveScreen>(() =>
+    pathToScreen(window.location.pathname)
+  );
+  const [cards, setCards] = useState<Performer[]>([]);
+  const [ownedIds, setOwnedIds] = useState<string[]>([]);
+  const [transactions, setTransactions] = useState<TransactionItem[]>([]);
+  const [bots, setBots] = useState<BotOpponent[]>([]);
+  const [stories, setStories] = useState<StoryChapter[]>([]);
+  const [fetishes, setFetishes] = useState<FetishItem[]>([]);
+  const [avatars, setAvatars] = useState<import("./api/client").AvatarItem[]>([]);
+  const [ownedAvatarIds, setOwnedAvatarIds] = useState<string[]>([]);
+  const [storyBattleCtx, setStoryBattleCtx] = useState<{
+    botId: string; storyId: string;
+  } | null>(null);
+  const [seasonBattleCtx, setSeasonBattleCtx] = useState<{ seasonId: string; encounterId: string; botId: string } | null>(null);
+  const [themeId, setThemeId] = useState<string>(() => {
+    const saved = loadSavedThemeId();
+    applyThemePreset(saved);
+    return saved;
+  });
+  const [workMode, setWorkMode] = useState<boolean>(() => {
+    const on = localStorage.getItem("acc_work_mode") === "true";
+    document.documentElement.classList.toggle("work-mode", on);
+    return on;
+  });
+  const toggleWorkMode = () => {
+    setWorkMode((prev) => {
+      const next = !prev;
+      localStorage.setItem("acc_work_mode", String(next));
+      document.documentElement.classList.toggle("work-mode", next);
+      return next;
+    });
+  };
+  const [showSettings, setShowSettings] = useState(false);
+  const [showInbox, setShowInbox] = useState(false);
+  const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const gameMusicRef = useRef<HTMLAudioElement>(null);
+  const [gameMusicUrl, setGameMusicUrl] = useState(() => localStorage.getItem("acc_game_music_url") ?? "");
+  const [gameMusicVolume, setGameMusicVolume] = useState(() => Number(localStorage.getItem("acc_game_music_volume") ?? "0.25"));
+  const storyAudioActiveRef = useRef(false);
+  const gameMusicFadeRef = useRef<number | null>(null);
+  useEffect(() => {
+    const syncSettings = () => {
+      setGameMusicUrl(localStorage.getItem("acc_game_music_url") ?? "");
+      setGameMusicVolume(Number(localStorage.getItem("acc_game_music_volume") ?? "0.25"));
+    };
+    const sceneAudio = (event: Event) => {
+      storyAudioActiveRef.current = Boolean((event as CustomEvent).detail);
+      const audio = gameMusicRef.current;
+      if (!audio) return;
+      if (gameMusicFadeRef.current !== null) window.clearInterval(gameMusicFadeRef.current);
+      const target = storyAudioActiveRef.current ? 0 : Math.max(0, Math.min(1, gameMusicVolume));
+      if (target > 0 && user && gameMusicUrl) void audio.play().catch(() => undefined);
+      gameMusicFadeRef.current = window.setInterval(() => {
+        const next = audio.volume + (target > audio.volume ? 0.05 : -0.05);
+        if (Math.abs(target - audio.volume) <= 0.05) {
+          audio.volume = target;
+          if (target === 0) audio.pause();
+          if (gameMusicFadeRef.current !== null) window.clearInterval(gameMusicFadeRef.current);
+          gameMusicFadeRef.current = null;
+        } else audio.volume = Math.max(0, Math.min(1, next));
+      }, 40);
+    };
+    window.addEventListener("acc_game_audio_settings", syncSettings);
+    window.addEventListener("acc_story_scene_audio", sceneAudio);
+    return () => {
+      window.removeEventListener("acc_game_audio_settings", syncSettings);
+      window.removeEventListener("acc_story_scene_audio", sceneAudio);
+      if (gameMusicFadeRef.current !== null) window.clearInterval(gameMusicFadeRef.current);
+    };
+  }, [user, gameMusicUrl, gameMusicVolume]);
+  useEffect(() => {
+    const audio = gameMusicRef.current;
+    if (!audio) return;
+    if (!user || !gameMusicUrl) { audio.pause(); return; }
+    if (storyAudioActiveRef.current) return;
+    audio.volume = Math.max(0, Math.min(1, gameMusicVolume));
+    const startOnInteraction = () => { void audio.play().catch(() => undefined); };
+    document.addEventListener("pointerdown", startOnInteraction, { once: true });
+    return () => document.removeEventListener("pointerdown", startOnInteraction);
+  }, [user, gameMusicUrl, gameMusicVolume]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  const navigateTo = useCallback((next: ActiveScreen) => {
+    setScreen(next);
+    const targetPath = SCREEN_TO_PATH[next] ?? "/";
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, "", targetPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setScreen(pathToScreen(window.location.pathname));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const refreshGameData = useCallback(async () => {
+    const [cardsRes, invRes, txRes, botsRes, storiesRes, fetishesRes, avatarsRes, avatarOwnershipRes] =
+      await Promise.all([
+        api.cards.list(), api.inventory.list(), api.economy.transactions(), api.bots.list(),
+        api.stories.list(), api.users.fetishes(), api.users.avatars(), api.users.avatarOwnership(),
+      ]);
+    setCards(cardsRes.cards);
+    setOwnedIds(invRes.ownedIds);
+    setTransactions(txRes.transactions);
+    setBots(botsRes.bots);
+    try { localStorage.setItem("acc_cached_bots_v1", JSON.stringify(botsRes.bots)); } catch { /* storage can be unavailable */ }
+    setStories(storiesRes.stories);
+    setFetishes(fetishesRes.fetishes);
+    setAvatars(avatarsRes.avatars);
+    setOwnedAvatarIds(avatarOwnershipRes.ownedAvatarIds);
+    setOfflineSession(false);
+  }, []);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setBootstrapping(false);
+      return;
+    }
+    api.auth
+      .me()
+      .then(async (res) => {
+        setUser(res.user);
+        await refreshGameData();
+      })
+      .catch(() => {
+        try {
+          const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
+          const snapshot = raw ? JSON.parse(raw) : null;
+          if (snapshot?.user && Array.isArray(snapshot.cards) && Array.isArray(snapshot.ownedIds) && Array.isArray(snapshot.bots)) {
+            setUser(snapshot.user as UserProfile);
+            setOfflineSession(true);
+            navigateTo("battle");
+            setCards(snapshot.cards as Performer[]);
+            setOwnedIds(snapshot.ownedIds as string[]);
+            setBots(snapshot.bots as BotOpponent[]);
+            try { localStorage.setItem("acc_cached_bots_v1", JSON.stringify(snapshot.bots)); } catch { /* storage can be unavailable */ }
+            showToast("Backend unavailable. Loaded your last saved battle data; practice battles only.");
+          } else {
+            setAuthToken(null);
+            setUser(null);
+          }
+        } catch {
+          setAuthToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => setBootstrapping(false));
+  }, [refreshGameData, navigateTo]);
+
+  useEffect(() => {
+    if (!user || !cards.length || !bots.length) return;
+    try {
+      localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify({ user, cards, ownedIds, bots, savedAt: Date.now() }));
+    } catch { /* offline cache is best-effort; never block gameplay */ }
+  }, [user, cards, ownedIds, bots]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const checkBackend = async () => {
+      try {
+        const result = await api.auth.me();
+        if (active && offlineSession) {
+          setUser(result.user);
+          try {
+            await refreshGameData();
+            if (active) showToast("Connection restored. Full game features are available again.");
+          } catch { /* keep the battle-only cached session until game data can refresh */ }
+        }
+      } catch {
+        if (active && !offlineSession) {
+          setOfflineSession(true);
+          navigateTo("battle");
+          showToast("Backend unavailable. Switched to battle-only practice mode.");
+        }
+      }
+    };
+    const timer = window.setInterval(() => { void checkBackend(); }, 20000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id, offlineSession, refreshGameData, navigateTo, showToast]);
+
+  useEffect(() => {
+    if (!user) { setInboxUnreadCount(0); return; }
+    let active = true;
+    const refreshInboxCount = () => {
+      api.inbox.list().then((result) => {
+        if (active) setInboxUnreadCount(result.unreadCount);
+      }).catch(() => undefined);
+    };
+    refreshInboxCount();
+    const timer = window.setInterval(refreshInboxCount, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id]);
+
+  const handleAuthenticated = async (authedUser: UserProfile) => {
+    setUser(authedUser);
+    try {
+      await refreshGameData();
+      showToast(`Welcome, ${authedUser.username}!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to load game data");
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    localStorage.removeItem(OFFLINE_CACHE_KEY);
+    setOfflineSession(false);
+    setUser(null);
+    setCards([]);
+    setOwnedIds([]);
+    setTransactions([]);
+    setBots([]);
+    setStories([]);
+    setFetishes([]);
+    setAvatars([]);
+    setOwnedAvatarIds([]);
+    setInboxUnreadCount(0);
+    setShowInbox(false);
+    navigateTo("dashboard");
+  };
+
+  const handleBuyCard = async (card: Performer) => {
+    try {
+      const res = await api.marketplace.buy(card.id);
+      setUser(res.user);
+      await refreshGameData();
+      showToast(`Purchased ${card.name} for ${card.price}G.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Purchase failed");
+    }
+  };
+
+  const handleSellCard = async (card: Performer) => {
+    try {
+      const res = await api.marketplace.sell(card.id);
+      setUser(res.user);
+      await refreshGameData();
+      showToast(`Sold ${card.name} for +${res.sellPrice}G.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Sale failed");
+    }
+  };
+
+  const handleUserUpdatedFromBattle = useCallback(
+    async (updatedUser: UserProfile, msg?: string) => {
+      setUser(updatedUser);
+      await refreshGameData();
+      if (msg) showToast(msg);
+    },
+    [refreshGameData, showToast]
+  );
+
+  const handleCompleteStory = async (storyId: string) => {
+    try {
+      const res = await api.stories.complete(storyId);
+      setUser(res.user);
+      await refreshGameData();
+      if (res.firstClear) {
+        showToast(
+          `Chapter cleared! +${res.rewardCoins}G, +${res.rewardExp} EXP`
+        );
+      } else {
+        showToast("Chapter already cleared.");
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to complete story");
+    }
+  };
+
+  const handleAddCard = async (card: Performer) => {
+    try {
+      const { id: _ignored, ...payload } = card;
+      await api.admin.createCard(payload);
+      await refreshGameData();
+      showToast(`Added "${card.name}" to MongoDB catalog.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Admin add failed");
+    }
+  };
+
+  const handleUpdateCard = async (updated: Performer) => {
+    try {
+      await api.admin.updateCard(updated.id, updated);
+      await refreshGameData();
+      showToast(`Updated "${updated.name}".`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Admin update failed");
+    }
+  };
+
+  const handleDeleteCard = async (cardId: string) => {
+    try {
+      await api.admin.deleteCard(cardId);
+      await refreshGameData();
+      showToast("Removed card from catalog.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Admin delete failed");
+    }
+  };
+
+  if (bootstrapping) {
+    return (
+      <div className="h-screen w-screen bg-[#0b0c0e] text-white flex items-center justify-center text-sm font-semibold">
+        Connecting to Card Club Server...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
+
+  const ownedCards = cards.filter((c) => ownedIds.includes(c.id));
+  const isAdmin = user.role === "admin";
+
+  return (
+    <div
+      style={{ background: "var(--bg-app)" }}
+      className="relative h-screen w-screen flex flex-col overflow-hidden text-white"
+    >
+      <audio ref={gameMusicRef} src={gameMusicUrl || undefined} loop preload="auto" />
+      <TopHudBar
+        activeScreen={screen}
+        onNavigate={(next) => {
+          setStoryBattleCtx(null);
+          if (next !== "battle") setSeasonBattleCtx(null);
+          navigateTo(next);
+        }}
+        player={user}
+        onNotify={() => setShowInbox(true)}
+        unreadCount={inboxUnreadCount}
+        onSettings={() => setShowSettings(true)}
+        onLogout={handleLogout}
+      />
+
+      {showInbox && (
+        <InboxModal
+          onClose={() => setShowInbox(false)}
+          onUserUpdated={(nextUser, message) => { setUser(nextUser); void refreshGameData(); if (message) showToast(message); }}
+          onCountChange={setInboxUnreadCount}
+          onToast={showToast}
+        />
+      )}
+
+      {user && !user.onboardingCompleted && (
+        <OnboardingModal
+          user={user}
+          fetishes={fetishes}
+          ownedCards={ownedCards}
+          onComplete={(nextUser) => { setUser(nextUser); void refreshGameData(); }}
+          onToast={showToast}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          currentThemeId={themeId}
+          onSelectTheme={(preset) => {
+            applyThemePreset(preset.id);
+            setThemeId(preset.id);
+          }}
+          workMode={workMode}
+          onToggleWorkMode={toggleWorkMode}
+          isAdmin={isAdmin}
+          onOpenAdmin={() => navigateTo("admin")}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="pointer-events-none fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 sm:left-auto sm:right-6 sm:w-105"
+        >
+          {toast && (
+            <div className="club-toast-enter pointer-events-auto relative isolate overflow-hidden rounded-xl border border-white/10 bg-[#101419]/95 text-white shadow-[0_20px_60px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+              {/* Fine illuminated top edge */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-[#c8f92a]/80 via-white/15 to-transparent"
+              />
+
+              {/* Subtle lighting behind the badge */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -left-12 -top-12 h-36 w-36 rounded-full bg-[#c8f92a]/10 blur-3xl"
+              />
+
+              {/* Quiet broadcast-style diagonal detail */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-14 top-0 h-full w-10 skew-x-[-20deg] border-x border-white/3 bg-white/1.5"
+              />
+
+              <div className="relative flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+                {/* Clipped sports badge */}
+                <div
+                  aria-hidden="true"
+                  className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden bg-[#c8f92a] text-[#101419] [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] sm:h-12 sm:w-12"
+                >
+                  <div className="absolute inset-0 bg-linear-to-b from-white/25 to-transparent" />
+
+                  <BellRing
+                    className="relative h-5 w-5"
+                    strokeWidth={2.2}
+                  />
+                </div>
+
+                {/* Message */}
+                <div className="min-w-0 flex-1 py-0.5">
+                  <p className="text-[10px] font-extrabold uppercase leading-4 tracking-[0.18em] text-[#c8f92a]">
+                    Club notification
+                  </p>
+
+                  <p className="mt-1 whitespace-pre-line text-sm font-medium leading-relaxed text-zinc-100 wrap-anywhere">
+                    {toast}
+                  </p>
+                </div>
+
+                {/* Accessible, touch-friendly dismiss button */}
+                <button
+                  type="button"
+                  onClick={() => setToast(null)}
+                  aria-label="Dismiss notification"
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors duration-150 hover:bg-white/[0.07] hover:text-white active:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8f92a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#101419] motion-reduce:transition-none"
+                >
+                  <X
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {screen === "dashboard" ? (
+        <DashboardScreen
+          key="dashboard"
+          cards={cards}
+          ownedIds={ownedIds}
+          rewards={[]}
+          events={CLUB_EVENTS}
+          leaderboard={[]}
+          isAdmin={isAdmin}
+          onClaimReward={() => {}}
+          onUserUpdated={handleUserUpdatedFromBattle}
+          onNavigate={navigateTo}
+        />
+      ) : screen === "shop" ? (
+        <ShopScreen
+          key="shop"
+          performers={cards}
+          ownedIds={ownedIds}
+          coins={user.coins}
+          transactions={transactions}
+          onBuyCard={handleBuyCard}
+          onSellCard={handleSellCard}
+          onUserUpdated={(nextUser) => setUser(nextUser)}
+          onRefreshData={refreshGameData}
+          onToast={showToast}
+        />
+      ) : screen === "battle" ? (
+        <BattlePage
+          key="battle"
+          ownedCards={ownedCards}
+          fullCatalog={cards}
+          bots={bots}
+          initialBotId={
+            seasonBattleCtx?.botId ?? storyBattleCtx?.botId ?? null
+          }
+          initialStoryId={storyBattleCtx?.storyId ?? null}
+          initialSeasonId={seasonBattleCtx?.seasonId ?? null}
+          initialSeasonEncounterId={seasonBattleCtx?.encounterId ?? null}
+          onSeasonBattleStarted={() => setSeasonBattleCtx(null)}
+          onUserUpdated={handleUserUpdatedFromBattle}
+          onStoryCleared={handleCompleteStory}
+          onGoToShop={() => navigateTo("shop")}
+        />
+      ) : screen === "season" ? (
+        <SeasonScreen
+          bots={bots}
+          onUserUpdated={handleUserUpdatedFromBattle}
+          onToast={showToast}
+          onStartEncounter={(season: SeasonData, encounter: SeasonEncounter) => {
+            setStoryBattleCtx(null);
+            setSeasonBattleCtx({ seasonId: season.id, encounterId: encounter.id, botId: encounter.botId });
+            navigateTo("battle");
+          }}
+        />
+      ) : screen === "stories" ? (
+        <StoryScreen
+          key="stories"
+          stories={stories}
+          playerLevel={user.level}
+          selectedFetish={user.selectedFetish ?? "any"}
+          onCompleteStory={handleCompleteStory}
+          onStartStoryBattle={(story, bot) => {
+            setStoryBattleCtx({ botId: bot.id, storyId: story.id });
+            navigateTo("battle");
+          }}
+        />
+      ) : screen === "admin" && isAdmin ? (
+        <AdminPage
+          key="admin"
+          cards={cards}
+          ownedIds={ownedIds}
+          bots={bots}
+          fetishes={fetishes}
+          isAdmin={isAdmin}
+          onAddCard={handleAddCard}
+          onUpdateCard={handleUpdateCard}
+          onDeleteCard={handleDeleteCard}
+          onToggleOwned={() =>
+            showToast("Card ownership is managed via Market purchases.")
+          }
+          onResetDefaults={() => void refreshGameData()}
+          onRefreshData={refreshGameData}
+          onToast={showToast}
+        />
+      ) : screen === "admin" ? (
+        <DashboardScreen
+          key="dashboard-fallback"
+          cards={cards}
+          ownedIds={ownedIds}
+          rewards={[]}
+          events={CLUB_EVENTS}
+          leaderboard={[]}
+          isAdmin={false}
+          onClaimReward={() => {}}
+          onNavigate={navigateTo}
+        />
+      ) : (
+        <CollectionScreen
+          key="collection"
+          ownedCards={ownedCards}
+          bots={bots}
+          isAdmin={isAdmin}
+          onNavigate={navigateTo}
+          playerName={user.username}
+          playerImageUrl={avatars.find(a => a.id === user.avatarId)?.imageUrl ?? `${import.meta.env.BASE_URL}assets/player-character.png`}
+          avatars={avatars}
+          ownedAvatarIds={ownedAvatarIds}
+          currentAvatarId={user.avatarId ?? ""}
+          onSelectAvatar={async (avatarId) => { const result = await api.users.selectAvatar(avatarId); setUser(result.user); showToast("Avatar updated."); }}
+          fetishes={fetishes}
+          selectedFetish={user.selectedFetish ?? ""}
+          relationshipSlots={user.relationshipSlots ?? []}
+          onSavePreferences={async (payload) => { const result = await api.users.completeOnboarding({ ...payload, completed: true }); setUser(result.user); showToast("Story preferences updated."); }}
+        />
+      )}
+
+      {!offlineSession && <BottomNav
+        activeScreen={screen}
+        isAdmin={isAdmin}
+        onNavigate={(next) => {
+          setStoryBattleCtx(null);
+          if (next !== "battle") setSeasonBattleCtx(null);
+          navigateTo(next);
+        }}
+      />}
+    </div>
+  );
+};
+
+export default App;

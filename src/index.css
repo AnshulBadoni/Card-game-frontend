@@ -1,0 +1,340 @@
+@import "tailwindcss";
+
+:root {
+  --bg-app: #0b0c0e;
+  --bg-canvas: #0b0c0e;
+  --bg-surface: #15171c;
+  --bg-elevated: #1c1f26;
+  --bg-hover: #242832;
+
+  --border-subtle: #252830;
+  --border-strong: #353945;
+
+  --text-primary: #ffffff;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  --accent: #c8f92a;
+  --accent-hover: #d4ff47;
+  --accent-fg: #0b0c0e;
+  --accent-lime: #c8f92a;
+  --gold: #eab308;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html.work-mode img:not([data-safe="true"]),
+html.work-mode video,
+html.work-mode iframe {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.font-display {
+  font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
+}
+
+/* Restrained scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #2b2b34;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a46;
+}
+
+.input-admin {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.5rem;
+  border: 1px solid #3b2d29;
+  background-color: #120d0e;
+  color: #f5efe6;
+  font-size: 0.75rem;
+  outline: none;
+}
+.input-admin:focus {
+  border-color: #c9a96e;
+}
+
+@keyframes cp-rotate-star {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cp-card-flip {
+  0% {
+    transform: rotateX(75deg);
+    opacity: 0.35;
+  }
+  100% {
+    transform: rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-cp-star {
+  animation: cp-rotate-star 0.65s ease-out;
+}
+
+.animate-cp-flip {
+  transform-origin: 50% 80%;
+  animation: cp-card-flip 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes enter-from-left {
+  0% {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes enter-from-right {
+  0% {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes enter-from-top {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes enter-from-bottom {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-enter-left {
+  animation: enter-from-left 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-enter-right {
+  animation: enter-from-right 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-enter-top {
+  animation: enter-from-top 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-enter-bottom {
+  animation: enter-from-bottom 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+
+.club-toast-enter {
+  animation: club-toast-in 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes club-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .club-toast-enter {
+    animation: none;
+  }
+}
+/* ==========================================
+   RARITY FIRE FOOTER
+   3 layers: glow → peaks → ember
+   ========================================== */
+
+.rarity-flames {
+  --fire-core: 255, 240, 180;
+  --fire-hot:  255, 190, 70;
+  --fire-mid:  255, 110, 40;
+  --fire-deep: 210, 40, 80;
+
+  position: relative;
+  isolation: isolate;
+  height: 22px;
+  background: #0e0a10;
+  overflow: hidden;
+  border-top: 1px solid #2a2530;
+}
+
+/* Per-rarity palettes */
+.rarity-flames--legendary {
+  --fire-core:  255, 225, 255;
+  --fire-hot:   255, 130, 215;
+  --fire-mid:   220,  60, 200;
+  --fire-deep:  120,  20, 160;
+  background: #100818;
+}
+
+.rarity-flames--epic {
+  --fire-core:  255, 248, 210;
+  --fire-hot:   255, 210,  80;
+  --fire-mid:   255, 140,  30;
+  --fire-deep:  190,  70,  15;
+  background: #150e08;
+}
+
+.rarity-flames--rare {
+  --fire-core:  250, 253, 255;
+  --fire-hot:   200, 225, 250;
+  --fire-mid:   140, 175, 230;
+  --fire-deep:   70, 105, 175;
+  background: #0a0f18;
+}
+
+.rarity-flames--common {
+  --fire-core:  255, 235, 195;
+  --fire-hot:   230, 150,  70;
+  --fire-mid:   190,  90,  40;
+  --fire-deep:  120,  50,  25;
+  background: #120c0a;
+}
+
+/* ── Layer 1: soft glow / heat haze ── */
+.rarity-flames__glow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse 75% 130% at 50% 100%,
+    rgba(var(--fire-hot), 0.35) 0%,
+    rgba(var(--fire-deep), 0.15) 45%,
+    transparent 80%
+  );
+  filter: blur(3px);
+  animation: fire-glow 2.8s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+/* ── Layer 2: flame peaks ── */
+.rarity-flames__peaks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  transform-origin: center bottom;
+  filter: blur(1.4px);
+
+  background:
+    radial-gradient(ellipse 7% 150% at  5% 100%, rgba(var(--fire-hot), 0.90) 0%, transparent 60%),
+    radial-gradient(ellipse 6% 115% at 16% 100%, rgba(var(--fire-mid), 0.85) 0%, transparent 55%),
+    radial-gradient(ellipse 8% 165% at 30% 100%, rgba(var(--fire-hot), 0.95) 0%, transparent 60%),
+    radial-gradient(ellipse 6% 130% at 44% 100%, rgba(var(--fire-mid), 0.90) 0%, transparent 55%),
+    radial-gradient(ellipse 7% 155% at 58% 100%, rgba(var(--fire-hot), 0.95) 0%, transparent 60%),
+    radial-gradient(ellipse 6% 120% at 71% 100%, rgba(var(--fire-mid), 0.90) 0%, transparent 55%),
+    radial-gradient(ellipse 7% 145% at 84% 100%, rgba(var(--fire-hot), 0.90) 0%, transparent 60%),
+    radial-gradient(ellipse 6% 125% at 95% 100%, rgba(var(--fire-mid), 0.85) 0%, transparent 55%),
+    linear-gradient(
+      to top,
+      rgba(var(--fire-core), 0.95)  0%,
+      rgba(var(--fire-hot),  0.85) 22%,
+      rgba(var(--fire-mid),  0.55) 52%,
+      rgba(var(--fire-deep), 0.20) 82%,
+      transparent 100%
+    );
+
+  animation: fire-flicker 1.6s ease-in-out infinite alternate;
+}
+
+/* ── Layer 3: bright ember line ── */
+.rarity-flames__ember {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(
+    90deg,
+    rgba(var(--fire-core), 0)    0%,
+    rgba(var(--fire-core), 0.85) 18%,
+    rgba(var(--fire-core), 1)    50%,
+    rgba(var(--fire-core), 0.85) 82%,
+    rgba(var(--fire-core), 0)    100%
+  );
+  filter: blur(0.4px);
+  box-shadow: 0 0 8px rgba(var(--fire-hot), 0.6);
+  animation: ember-breathe 2.2s ease-in-out infinite alternate;
+}
+
+/* ── Label ── */
+.rarity-flames__label {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* ── Motion ── */
+@keyframes fire-flicker {
+  0%   { transform: scaleY(0.94) translateY(1px);   opacity: 0.90; }
+  50%  { transform: scaleY(1.06) translateY(-1px);  opacity: 1.00; }
+  100% { transform: scaleY(0.98) translateY(0);     opacity: 0.94; }
+}
+
+@keyframes fire-glow {
+  0%   { opacity: 0.55; }
+  100% { opacity: 1.00; }
+}
+
+@keyframes ember-breathe {
+  0%   { opacity: 0.80; }
+  100% { opacity: 1.00; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rarity-flames__glow,
+  .rarity-flames__peaks,
+  .rarity-flames__ember {
+    animation: none;
+  }
+}

@@ -1,0 +1,505 @@
+import {
+  BotOpponent,
+  DialogueTemplateItem,
+  FetishItem,
+  PersonalityItem,
+  Performer,
+  PerformerAttributes,
+  CardClassification,
+  CardType,
+  Rarity,
+  StoryChapter,
+  TransactionItem,
+  UserProfile,
+} from "../types/game";
+import type { NastyResult } from "../utils/statCalculator";
+
+const API_BASE = import.meta.env.VITE_API_URL ?? "/api";
+
+const TOKEN_KEY = "acc_jwt_token";
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export type BackendBattleMode =
+  | "quick_duel"
+  | "best_of_five"
+  | "draft"
+  | "team"
+  | "survival";
+
+export interface BackendBattleState {
+  id: string;
+  mode: BackendBattleMode;
+  status: "active" | "completed";
+  currentRound: number;
+  maxRounds: number;
+  playerScore: number;
+  aiScore: number;
+  playerDeck?: Performer[];
+  aiDeck?: Performer[];
+  playerCardHp: Record<string, number>;
+  aiCardHp: Record<string, number>;
+  playerCooldowns: Record<string, number>;
+  playerAbilityCooldowns?: Record<string, number>;
+  playerDebuffUntilRound?: number;
+  aiDebuffUntilRound?: number;
+  usedAttributes: (keyof PerformerAttributes)[];
+  turnOwner: "player" | "ai";
+  pendingAiMove?: {
+    aiCardId: string;
+    aiCardName: string;
+    attribute: keyof PerformerAttributes;
+    aiValue: number;
+  } | null;
+  usedPlayerCardIds: string[];
+  narrativeLog: string[];
+  bot?: BotOpponent;
+  botDialogue?: string;
+  winner?: "player" | "ai" | "draw";
+  rewardCoins?: number;
+  rewardExp?: number;
+  endStoryDialogue?: string;
+  endVideoUrl?: string;
+  seasonVictoryScene?: { event?: "firstEncounter" | "firstLoss" | "firstVictory"; speaker: string; lines: string[]; backgroundUrl: string; portraitUrl: string; musicUrl?: string; soundUrl?: string; nodes?: { id: string; speaker?: string; text: string; portraitUrl?: string; choices?: { label: string; nextNodeId: string; fetish?: string }[] }[]; selectedFetish?: string };
+}
+
+export interface DailyContractItem {
+  id: string;
+  templateId: string;
+  type: string;
+  difficulty: "easy" | "medium" | "hard";
+  title: string;
+  description: string;
+  target: number;
+  progress: number;
+  reward: { gold: number; exp: number };
+  completed: boolean;
+  claimed: boolean;
+  completedAt: string | null;
+  claimedAt: string | null;
+}
+
+export interface SeasonReward { type: "gold" | "exp" | "card"; quantity: number; cardId?: string; }
+export interface SeasonStoryScene { dialogue?: string; backgroundUrl?: string; portraitUrl?: string; musicUrl?: string; soundUrl?: string; nodes?: { id: string; speaker?: string; text: string; portraitUrl?: string; choices?: { label: string; nextNodeId: string; fetish?: string }[] }[]; }
+export interface SeasonEncounter {
+  storyScenes?: { firstEncounter?: SeasonStoryScene; firstLoss?: SeasonStoryScene; firstVictory?: SeasonStoryScene };
+  victoryDialogue?: string;
+  specialDialogues?: { fetish: string; personality: string; text: string }[];
+  id: string; name: string; description: string; botId: string; type: "minion" | "elite" | "final_boss"; group: string; order: number; requiredWins: number; points: number; progressPercentage?: number; unlockProgress?: { type: string; label: string; current: number; target: number; completed: boolean }[];
+  unlocked?: boolean; defeated?: boolean; wins?: number; unlockOperator: "all" | "any";
+  unlockConditions: { type: "wins" | "defeat_encounter" | "defeat_all_group"; target?: string; value?: number }[];
+  firstWinRewards?: SeasonReward[]; repeatWinRewards?: SeasonReward[];
+}
+export interface SeasonData {
+  id: string; name: string; description: string; bannerUrl: string; iconUrl: string; startAt: string; endAt: string;
+  status: "draft" | "scheduled" | "active" | "completed" | "archived"; claimGraceDays: number;
+  encounters: SeasonEncounter[]; launchGift?: SeasonReward[]; milestones: { id: string; metric: "points" | "gold_earned" | "wins" | "encounters_defeated"; pointsRequired: number; current: number; rawCurrent: number; target: number; percentage: number; completed: boolean; rewards: SeasonReward[] }[];
+  progress?: { points: number; goldEarned: number; wins: number; defeatedEncounterIds: string[]; claimedRewardIds: string[] };
+}
+
+export interface InboxItem {
+  id: string; kind: "season_launch" | "system"; title: string; message: string;
+  rewards: SeasonReward[]; readAt: string | null; claimedAt: string | null; createdAt: string;
+}
+export interface AvatarItem { id: string; name: string; imageUrl: string; description: string; price: number; featured?: boolean; active?: boolean; }
+export interface PackItem { id: string; name: string; tier: Rarity; description: string; imageUrl: string; price: number; owned?: number; quantity?: number; cardPoolIds?: string[]; active?: boolean; }
+
+export interface DailyContractsAssignment {
+  id: string;
+  date: string;
+  nextResetAt: string;
+  timezone: string;
+  contracts: DailyContractItem[];
+  dailyBonus: {
+    reward: { gold: number; exp: number };
+    unlocked: boolean;
+    claimed: boolean;
+    claimedAt: string | null;
+  };
+}
+
+export interface DailyContractHistoryEntry {
+  date: string;
+  contracts: {
+    id: string;
+    title: string;
+    difficulty: "easy" | "medium" | "hard";
+    target: number;
+    progress: number;
+    completed: boolean;
+    claimed: boolean;
+    reward: { gold: number; exp: number };
+  }[];
+  dailyBonus: {
+    reward: { gold: number; exp: number };
+    unlocked: boolean;
+    claimed: boolean;
+  };
+}
+
+export const api = {
+  auth: {
+    register: (body: { username: string; email: string; password: string }) =>
+      request<{ token: string; user: UserProfile }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    login: (body: { email: string; password: string }) =>
+      request<{ token: string; user: UserProfile }>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    me: () => request<{ user: UserProfile }>("/auth/me"),
+  },
+
+  inbox: {
+    list: () => request<{ notifications: InboxItem[]; unreadCount: number }>("/inbox"),
+    markRead: (id: string) => request<{ updated: boolean }>(`/inbox/${id}/read`, { method: "PATCH" }),
+    claim: (id: string) => request<{ claimed: boolean; user: UserProfile; notification: InboxItem }>(`/inbox/${id}/claim`, { method: "POST" }),
+  },
+
+  users: {
+    fetishes: () => request<{ fetishes: FetishItem[] }>("/users/fetishes"),
+    avatars: () => request<{ avatars: AvatarItem[] }>("/users/avatars"),
+    avatarOwnership: () => request<{ ownedAvatarIds: string[] }>("/users/avatar-ownership"),
+    completeOnboarding: (body: { avatarId?: string | null; fetish?: string; relationshipSlots?: { slot: number; cardId?: string | null; role: string }[]; completed?: boolean }) => request<{ user: UserProfile }>("/users/onboarding", { method: "PATCH", body: JSON.stringify(body) }),
+    selectAvatar: (avatarId: string) => request<{ user: UserProfile }>("/users/avatar", { method: "PATCH", body: JSON.stringify({ avatarId }) }),
+    selectFetish: (fetish: string) =>
+      request<{ user: UserProfile }>("/users/fetish", {
+        method: "PATCH",
+        body: JSON.stringify({ fetish }),
+      }),
+  },
+
+  cards: {
+    list: () => request<{ cards: Performer[] }>("/cards"),
+  },
+
+  inventory: {
+    list: () =>
+      request<{
+        ownedIds: string[];
+        items: { card: Performer; quantity: number }[];
+      }>("/inventory"),
+  },
+
+  marketplace: {
+    packs: () => request<{ packs: PackItem[] }>("/marketplace/packs"),
+    packInventory: () => request<{ packs: PackItem[] }>("/marketplace/packs/inventory"),
+    buyPack: (id: string) => request<{ user: UserProfile; quantity: number }>(`/marketplace/packs/${id}/buy`, { method: "POST" }),
+    openPack: (id: string) => request<{ cards: Performer[]; remainingPacks: number }>(`/marketplace/packs/${id}/open`, { method: "POST" }),
+    buyAvatar: (id: string) => request<{ user: UserProfile; avatar: AvatarItem }>(`/marketplace/avatars/${id}/buy`, { method: "POST" }),
+    buy: (cardId: string) =>
+      request<{ user: UserProfile; card: Performer; quantity: number }>(
+        "/marketplace/buy",
+        {
+          method: "POST",
+          body: JSON.stringify({ cardId }),
+        }
+      ),
+    sell: (cardId: string) =>
+      request<{
+        user: UserProfile;
+        card: Performer;
+        sellPrice: number;
+        remainingQuantity: number;
+      }>("/marketplace/sell", {
+        method: "POST",
+        body: JSON.stringify({ cardId }),
+      }),
+  },
+
+  economy: {
+    transactions: () =>
+      request<{ transactions: TransactionItem[] }>("/economy/transactions"),
+  },
+
+  bots: {
+    list: () => request<{ bots: BotOpponent[] }>("/bots"),
+  },
+
+  battles: {
+    start: (body: {
+      mode: BackendBattleMode;
+      botId: string;
+      playerCardIds?: string[];
+      storyId?: string;
+      seasonId?: string;
+      seasonEncounterId?: string;
+    }) =>
+      request<{ battle: BackendBattleState }>("/battles/start", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    play: (
+      battleId: string,
+      body: {
+        playerCardId: string;
+        attribute: keyof PerformerAttributes;
+        useAbility?: boolean;
+      }
+    ) =>
+      request<{
+        roundResult: {
+          roundNumber: number;
+          attribute: keyof PerformerAttributes;
+          playerValue: number;
+          aiValue: number;
+          damage: number;
+          destroyedCardName?: string;
+          winner: "player" | "ai" | "draw";
+          narrative: string;
+          botDialogue: string;
+          playerCard: Performer;
+          aiCard: Performer;
+          winnerVideoUrl?: string;
+          playerType?: string;
+          aiType?: string;
+          playerAbilityUsed?: string | null;
+          aiAbilityUsed?: string | null;
+          typeAdvantage?: "player" | "ai" | "none";
+          debuffAppliedTo?: "player" | "ai" | null;
+        };
+        battle: BackendBattleState;
+        user: UserProfile;
+      }>(`/battles/${battleId}/play`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    history: () =>
+      request<{
+        battles: {
+          id: string;
+          mode: string;
+          botName: string;
+          winner: string;
+          playerScore: number;
+          aiScore: number;
+          rewardCoins: number;
+          rewardExp: number;
+        }[];
+      }>("/battles/history"),
+  },
+
+  stories: {
+    list: () => request<{ stories: StoryChapter[] }>("/stories"),
+    complete: (storyId: string) =>
+      request<{
+        firstClear: boolean;
+        rewardCoins: number;
+        rewardExp: number;
+        user: UserProfile;
+      }>(`/stories/${storyId}/complete`, { method: "POST" }),
+  },
+
+  dialogue: {
+    list: () =>
+      request<{ templates: DialogueTemplateItem[] }>("/dialogue"),
+    personalities: () =>
+      request<{ personalities: PersonalityItem[] }>("/dialogue/personalities"),
+  },
+
+  dailyContracts: {
+    getToday: () =>
+      request<{ assignment: DailyContractsAssignment }>("/daily-contracts"),
+    history: (limit = 14) =>
+      request<{ history: DailyContractHistoryEntry[] }>(
+        `/daily-contracts/history?limit=${limit}`
+      ),
+    claimContract: (contractId: string) =>
+      request<{
+        assignment: DailyContractsAssignment;
+        user: UserProfile;
+        reward: { gold: number; exp: number };
+      }>(`/daily-contracts/${contractId}/claim`, { method: "POST" }),
+    claimBonus: () =>
+      request<{
+        assignment: DailyContractsAssignment;
+        user: UserProfile;
+        reward: { gold: number; exp: number };
+      }>("/daily-contracts/bonus/claim", { method: "POST" }),
+  },
+
+  seasons: {
+    list: () => request<{ seasons: SeasonData[] }>("/seasons"),
+    get: (id: string) => request<{ season: SeasonData }>(`/seasons/${id}`),
+    claim: (seasonId: string, rewardId: string) => request<{ claimed: boolean; user: UserProfile }>(`/seasons/${seasonId}/rewards/${rewardId}/claim`, { method: "POST" }),
+    adminList: () => request<{ seasons: SeasonData[] }>("/seasons/admin/manage/list"),
+    adminBots: () => request<{ bots: { id: string; name: string; title: string; difficulty: string; avatarUrl: string; kind?: string; bannerUrl?: string; bio?: string }[] }>("/seasons/admin/manage/bots"),
+    create: (body: Record<string, unknown>) => request<{ season: SeasonData }>("/seasons/admin/manage", { method: "POST", body: JSON.stringify(body) }),
+    update: (id: string, body: Record<string, unknown>) => request<{ season: SeasonData }>(`/seasons/admin/manage/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    archive: (id: string) => request<{ archived: boolean }>(`/seasons/admin/manage/${id}`, { method: "DELETE" }),
+    end: (id: string) => request<{ seasonEnded: boolean }>(`/seasons/admin/manage/${id}/end`, { method: "POST" }),
+  },
+
+  admin: {
+    calculateStats: (payload: {
+      rating?: number | null;
+      measurements?: string | null;
+      cupSize?: string | null;
+      tattoos?: string | boolean | null;
+      piercings?: string | boolean | null;
+      totalScenes: number;
+      sceneCorpus: string[];
+      tags?: string[];
+      classificationSource?: string;
+      fetchFailed?: boolean;
+      previousNasty?: number;
+    }) =>
+      request<{
+        attributes: PerformerAttributes;
+        overall: number;
+        rarity: Rarity;
+        price: number;
+        nastyBreakdown: NastyResult;
+        cardType?: CardType;
+        classification?: CardClassification;
+      }>("/admin/calculate-stats", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    createCard: (card: Omit<Performer, "id">) =>
+      request<{ card: Performer }>("/admin/cards", {
+        method: "POST",
+        body: JSON.stringify(card),
+      }),
+    updateCard: (id: string, card: Partial<Performer>) =>
+      request<{ card: Performer }>(`/admin/cards/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(card),
+      }),
+    deleteCard: (id: string) =>
+      request<{ deleted: boolean }>(`/admin/cards/${id}`, {
+        method: "DELETE",
+      }),
+    createBot: (bot: Omit<BotOpponent, "id">) =>
+      request<{ bot: BotOpponent }>("/admin/bots", {
+        method: "POST",
+        body: JSON.stringify(bot),
+      }),
+    updateBot: (id: string, bot: Partial<Omit<BotOpponent, "id">>) =>
+      request<{ bot: BotOpponent }>(`/admin/bots/${id}`, { method: "PATCH", body: JSON.stringify(bot) }),
+    deleteBot: (id: string) =>
+      request<{ deleted: boolean }>(`/admin/bots/${id}`, {
+        method: "DELETE",
+      }),
+    listStories: () => request<{ stories: StoryChapter[] }>("/admin/stories"),
+    createStory: (story: Record<string, unknown>) =>
+      request<{ story: StoryChapter }>("/admin/stories", {
+        method: "POST",
+        body: JSON.stringify(story),
+      }),
+    updateStory: (id: string, story: Record<string, unknown>) =>
+      request<{ story: StoryChapter }>(`/admin/stories/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(story),
+      }),
+    deleteStory: (id: string) =>
+      request<{ deleted: boolean }>(`/admin/stories/${id}`, {
+        method: "DELETE",
+      }),
+    createDialogue: (tpl: Omit<DialogueTemplateItem, "id">) =>
+      request<{ template: DialogueTemplateItem }>("/admin/dialogue", {
+        method: "POST",
+        body: JSON.stringify(tpl),
+      }),
+    updateDialogue: (id: string, tpl: Partial<Omit<DialogueTemplateItem, "id">>) =>
+      request<{ template: DialogueTemplateItem }>(`/admin/dialogue/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(tpl),
+      }),
+    deleteDialogue: (id: string) =>
+      request<{ deleted: boolean }>(`/admin/dialogue/${id}`, {
+        method: "DELETE",
+      }),
+    createFetish: (body: { name: string; description: string }) =>
+      request<{ fetish: FetishItem }>("/admin/fetishes", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    updateFetish: (id: string, body: { name?: string; description?: string }) =>
+      request<{ fetish: FetishItem }>(`/admin/fetishes/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    deleteFetish: (id: string) =>
+      request<{ deleted: boolean }>(`/admin/fetishes/${id}`, {
+        method: "DELETE",
+      }),
+    createPersonality: (body: { name: string; description: string }) =>
+      request<{ personality: PersonalityItem }>("/admin/personalities", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    updatePersonality: (id: string, body: { name?: string; description?: string }) =>
+      request<{ personality: PersonalityItem }>(`/admin/personalities/${id}`, {
+        method: "PATCH", body: JSON.stringify(body),
+      }),
+    deletePersonality: (id: string) =>
+      request<{ deleted: boolean }>(`/admin/personalities/${id}`, {
+        method: "DELETE",
+      }),
+    listAvatars: () => request<{ avatars: AvatarItem[] }>("/admin/avatars"),
+    createAvatar: (body: Omit<AvatarItem, "id">) => request<{ avatar: AvatarItem }>("/admin/avatars", { method: "POST", body: JSON.stringify(body) }),
+    updateAvatar: (id: string, body: Partial<Omit<AvatarItem, "id">>) => request<{ avatar: AvatarItem }>(`/admin/avatars/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    deleteAvatar: (id: string) => request<{ deleted: boolean }>(`/admin/avatars/${id}`, { method: "DELETE" }),
+    uploadMedia: async (file: File, kind: "image" | "audio" | "video") => {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE}/admin/media/upload`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Media-Kind": kind,
+          "X-File-Name": encodeURIComponent(file.name),
+          "X-File-Content-Type": file.type || "application/octet-stream",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: file,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Media upload failed (${res.status})`);
+      return data.media as { url: string; fileId: string; fileName: string; contentType: string; size: number; kind: string };
+    },
+    listPacks: () => request<{ packs: PackItem[] }>("/admin/packs"),
+    createPack: (body: Omit<PackItem, "id" | "owned" | "quantity">) => request<{ pack: PackItem }>("/admin/packs", { method: "POST", body: JSON.stringify(body) }),
+    updatePack: (id: string, body: Partial<Omit<PackItem, "id" | "owned" | "quantity">>) => request<{ pack: PackItem }>(`/admin/packs/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    deletePack: (id: string) => request<{ deleted: boolean }>(`/admin/packs/${id}`, { method: "DELETE" }),
+  },
+};
