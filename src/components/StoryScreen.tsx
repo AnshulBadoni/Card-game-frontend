@@ -287,11 +287,13 @@ function useDialogueLine(
 
 function StoryReader({
   story,
+  selectedFetish = "any",
   onExit,
   onStartStoryBattle,
   onCompleteStory,
 }: {
   story: StoryChapter;
+  selectedFetish?: string;
   onExit: () => void;
   onStartStoryBattle: StoryScreenProps["onStartStoryBattle"];
   onCompleteStory: StoryScreenProps["onCompleteStory"];
@@ -1012,6 +1014,7 @@ export const StoryScreen: React.FC<StoryScreenProps> = ({
         <StoryReader
           key={reading.id}
           story={reading}
+          selectedFetish={selectedFetish}
           onExit={() => setReadingId(null)}
           onStartStoryBattle={onStartStoryBattle}
           // Clearing a chapter releases it as "featured", so the title

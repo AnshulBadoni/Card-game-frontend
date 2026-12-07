@@ -1,6 +1,6 @@
 import React from "react";
 import { Performer } from "../../types/game";
-import { PerformerCard } from "../PerformerCard";
+import { GameCard } from "../GameCard";
 
 interface BattleCardProps {
   performer: Performer | null;
@@ -52,7 +52,7 @@ export const BattleCard: React.FC<BattleCardProps> = ({
             </span>
           </div>
         ) : (
-          <PerformerCard performer={performer} onSelect={onClick} />
+          <GameCard card={performer} onClick={onClick} />
         )}
       </div>
     </div>

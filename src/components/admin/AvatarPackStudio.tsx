@@ -3,7 +3,6 @@ import {
   Eye,
   EyeOff,
   Package,
-  Plus,
   RotateCcw,
   Save,
   Search,

@@ -24,6 +24,9 @@ interface DashboardScreenProps {
   events: ClubEvent[];
   leaderboard: LeaderboardEntry[];
   isAdmin?: boolean;
+  playerName?: string;
+  level?: number;
+  lobbyAvatarUrl?: string;
   onClaimReward: (day: number) => void;
   onUserUpdated?: (user: UserProfile, toastMsg?: string) => void;
   onNavigate: (screen: ActiveScreen) => void;

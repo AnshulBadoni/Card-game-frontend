@@ -606,7 +606,6 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                       >
                         <GameCard
                           card={card}
-                          aspect="portrait"
                           selected={isSelected}
                           className="!w-full"
                           onClick={() => {

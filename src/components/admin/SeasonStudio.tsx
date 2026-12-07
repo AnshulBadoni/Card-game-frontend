@@ -3,7 +3,6 @@ import {
   ArrowDown,
   ArrowUp,
   Calendar,
-  ChevronRight,
   Crown,
   Gift,
   Layers,

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ArrowLeft, Check, Swords } from "lucide-react";
 import { Performer } from "../../types/game";
 import { BattleMatchState, BattleModeId } from "../../battle/types";
-import { PerformerCard } from "../PerformerCard";
+import { GameCard } from "../GameCard";
 import { computeTeamBonus } from "../../battle/BattleEngine";
 
 interface BattleSetupProps {
@@ -55,7 +55,7 @@ export const BattleSetup: React.FC<BattleSetupProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-[780px] mx-auto w-full">
             {playerOffers.map((card, idx) => (
               <div key={`${card.id}-${idx}`} className="flex flex-col items-center gap-2.5">
-                <PerformerCard performer={card} onSelect={() => onPickDraftCard(card)} />
+                <GameCard card={card} onClick={() => onPickDraftCard(card)} />
                 <button
                   type="button"
                   onClick={() => onPickDraftCard(card)}
@@ -143,10 +143,10 @@ export const BattleSetup: React.FC<BattleSetupProps> = ({
             const isSelected = selectedIds.includes(card.id);
             return (
               <div key={card.id} className="relative flex flex-col gap-2">
-                <PerformerCard
-                  performer={card}
+                <GameCard
+                  card={card}
                   selected={isSelected}
-                  onSelect={() => toggleCard(card.id)}
+                  onClick={() => toggleCard(card.id)}
                 />
                 {isSelected && (
                   <span className="absolute top-2 left-2 w-6 h-6 rounded-full bg-[#58a85c] text-white flex items-center justify-center shadow">

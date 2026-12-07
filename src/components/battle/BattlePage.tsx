@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -1228,13 +1227,14 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             battle.bot?.personality === "aggressive"
               ? rankedAi[0]
               : battle.bot?.personality === "tactical"
-              ? rankedAi
-                  .filter(
+              ? (() => {
+                  const winners = rankedAi.filter(
                     (card) =>
                       card.attributes[attribute] >
                       (player?.attributes[attribute] ?? 0)
-                  )
-                  .at(-1) ?? rankedAi[rankedAi.length - 1]
+                  );
+                  return winners[winners.length - 1] ?? rankedAi[rankedAi.length - 1];
+                })()
               : battle.bot?.difficulty === "rookie"
               ? rankedAi[Math.floor(Math.random() * rankedAi.length)]
               : rankedAi[Math.floor(rankedAi.length / 2)];

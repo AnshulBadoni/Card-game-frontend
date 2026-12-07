@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DailyContractsPanel } from "../DailyContractsPanel";
 import { api, DailyContractsAssignment } from "../../api/client";
@@ -101,12 +100,15 @@ describe("DailyContractsPanel & API", () => {
         user: {
           id: "u1",
           username: "Player",
+          email: "player@example.com",
+          role: "player",
           coins: 130,
           exp: 120,
           level: 2,
           xpPct: 20,
           gems: 10,
           stats: { battlesPlayed: 1, wins: 1, losses: 0 },
+          completedStoryIds: [],
         },
         reward: { gold: 30, exp: 20 },
       });
@@ -124,12 +126,15 @@ describe("DailyContractsPanel & API", () => {
         user: {
           id: "u1",
           username: "Player",
+          email: "player@example.com",
+          role: "player",
           coins: 230,
           exp: 170,
           level: 2,
           xpPct: 70,
           gems: 10,
           stats: { battlesPlayed: 1, wins: 1, losses: 0 },
+          completedStoryIds: [],
         },
         reward: { gold: 100, exp: 50 },
       });

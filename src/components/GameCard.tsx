@@ -41,13 +41,6 @@ const RARITY_PRINT_COLORS: Record<
   Common: { ink: "#d6a17b" },
 };
 
-const RARITY_SMOKE_CLASS: Record<Rarity, string> = {
-  Legendary: "rarity-smoke--legendary",
-  Epic: "rarity-smoke--epic",
-  Rare: "rarity-smoke--rare",
-  Common: "rarity-smoke--common",
-};
-
 const STAT_LIST: { key: keyof PerformerAttributes; label: string }[] = [
   { key: "face", label: "FACE" },
   { key: "ass", label: "ASS" },
