@@ -14,7 +14,14 @@ import {
 } from "../types/game";
 import type { NastyResult } from "../utils/statCalculator";
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "/api";
+const rawApiUrl = (import.meta.env.VITE_API_URL ?? "")
+  .trim()
+  .replace(/\/+$/, "");
+export const API_BASE = rawApiUrl
+  ? rawApiUrl.endsWith("/api")
+    ? rawApiUrl
+    : `${rawApiUrl}/api`
+  : "/api";
 
 const TOKEN_KEY = "acc_jwt_token";
 

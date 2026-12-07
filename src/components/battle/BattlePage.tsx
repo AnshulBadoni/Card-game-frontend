@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { api } from "../../api/client";
+import { api, API_BASE } from "../../api/client";
 import type {
   BackendBattleMode,
   BackendBattleState,
@@ -167,7 +167,7 @@ function botPortraitSrc(bot: BotOpponent) {
   if (!raw) return "";
   return raw.replace(
     /^https?:\/\/(127\.0\.0\.1|localhost):4000\/api\//,
-    "/api/"
+    `${API_BASE}/`
   );
 }
 

@@ -15,6 +15,7 @@ import {
   Swords,
   X,
 } from "lucide-react";
+import { API_BASE } from "../api/client";
 import type { BotOpponent, StoryChapter } from "../types/game";
 
 interface StoryScreenProps {
@@ -137,7 +138,10 @@ const SceneArt = React.memo(function SceneArt({
   const castSprite = speaker ? picture(`${folder}/cast/${speaker}`) : undefined;
   const rawBotImg = (story.bot?.avatarUrl || story.bot?.bannerUrl || "").trim();
   const rivalSprite = rawBotImg
-    ? rawBotImg.replace(/^https?:\/\/(127\.0\.0\.1|localhost):4000\/api\//, "/api/")
+    ? rawBotImg.replace(
+        /^https?:\/\/(127\.0\.0\.1|localhost):4000\/api\//,
+        `${API_BASE}/`
+      )
     : undefined;
 
   const sprite = expression ?? castSprite ?? rivalSprite;
