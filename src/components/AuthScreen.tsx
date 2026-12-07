@@ -34,23 +34,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
     }
   };
 
-  const handleAdminDemo = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await api.auth.login({
-        email: "admin@cardclub.local",
-        password: "Admin123!",
-      });
-      setAuthToken(res.token);
-      onAuthenticated(res.user);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Admin login failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen w-screen bg-transparent text-white flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-[#252830] bg-[#15171c] p-6 sm:p-8 shadow-2xl anim-enter-top">
@@ -141,16 +124,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
 
           <div>
             <label className="block text-[11px] font-semibold text-[#9ca3af] mb-1">
-              Email
+              {mode === "register" ? "Email" : "Email or Username"}
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-[#6b7280] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="email"
+                type={mode === "register" ? "email" : "text"}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder={
+                  mode === "register"
+                    ? "you@example.com"
+                    : "Username or email"
+                }
                 className="w-full h-10 pl-9 pr-3 rounded-lg border border-[#252830] bg-[#0e1014] text-sm text-white focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
@@ -186,18 +173,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               : "Sign In"}
           </button>
         </form>
-
-        <div className="mt-5 pt-4 border-t border-[#252830] flex items-center justify-between gap-2 text-xs text-[#9ca3af]">
-          <span>Testing Admin / Story Builder?</span>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleAdminDemo}
-            className="px-3 py-1.5 rounded-md border border-[#2c303a] bg-[#1b1e25] hover:border-[var(--accent)] text-white font-semibold cursor-pointer transition"
-          >
-            Admin Demo Login
-          </button>
-        </div>
       </div>
     </div>
   );
