@@ -102,6 +102,9 @@ export interface BackendBattleState {
   winner?: "player" | "ai" | "draw";
   rewardCoins?: number;
   rewardExp?: number;
+  rewardShards?: number;
+  deckPower?: number;
+  recommendedPower?: number;
   endStoryDialogue?: string;
   endVideoUrl?: string;
   seasonVictoryScene?: { event?: "firstEncounter" | "firstLoss" | "firstVictory"; speaker: string; lines: string[]; backgroundUrl: string; portraitUrl: string; musicUrl?: string; soundUrl?: string; nodes?: { id: string; speaker?: string; text: string; portraitUrl?: string; choices?: { label: string; nextNodeId: string; fetish?: string }[] }[]; selectedFetish?: string };
@@ -142,7 +145,7 @@ export interface SeasonData {
 }
 
 export interface InboxItem {
-  id: string; kind: "season_launch" | "system"; title: string; message: string;
+  id: string; kind: "season_launch" | "system"; title: string; message: string; gifUrl?: string;
   rewards: SeasonReward[]; readAt: string | null; claimedAt: string | null; createdAt: string;
 }
 export interface AvatarItem { id: string; name: string; imageUrl: string; description: string; price: number; featured?: boolean; active?: boolean; }
@@ -197,6 +200,7 @@ export const api = {
   },
 
   inbox: {
+    adminBroadcast: (body: { title: string; message: string; gifUrl?: string }) => request<{ sent: number }>("/inbox/admin/broadcast", { method: "POST", body: JSON.stringify(body) }),
     list: () => request<{ notifications: InboxItem[]; unreadCount: number }>("/inbox"),
     markRead: (id: string) => request<{ updated: boolean }>(`/inbox/${id}/read`, { method: "PATCH" }),
     claim: (id: string) => request<{ claimed: boolean; user: UserProfile; notification: InboxItem }>(`/inbox/${id}/claim`, { method: "POST" }),
@@ -213,6 +217,35 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ fetish }),
       }),
+    claimDaily: () =>
+      request<{
+        user: UserProfile;
+        rewardCoins: number;
+        rewardShards: number;
+        tomorrowCoins: number;
+        graceDayUsed: boolean;
+      }>("/users/daily-claim", { method: "POST" }),
+    toggleWishlist: (cardId: string) =>
+      request<{ user: UserProfile; wishlisted: boolean }>(
+        "/users/wishlist/toggle",
+        {
+          method: "POST",
+          body: JSON.stringify({ cardId }),
+        }
+      ),
+    leaderboard: () =>
+      request<{
+        leaderboard: {
+          rank: number;
+          id: string;
+          username: string;
+          level: number;
+          wins: number;
+          losses: number;
+          battlesPlayed: number;
+          avatarUrl: string;
+        }[];
+      }>("/users/leaderboard"),
   },
 
   cards: {
@@ -223,15 +256,33 @@ export const api = {
     list: () =>
       request<{
         ownedIds: string[];
-        items: { card: Performer; quantity: number }[];
+        items: { card: Performer; quantity: number; stars?: number }[];
       }>("/inventory"),
+    upgrade: (cardId: string) =>
+      request<{
+        user: UserProfile;
+        cardId: string;
+        stars: number;
+        bonusPerStat: number;
+      }>("/inventory/upgrade", {
+        method: "POST",
+        body: JSON.stringify({ cardId }),
+      }),
   },
 
   marketplace: {
     packs: () => request<{ packs: PackItem[] }>("/marketplace/packs"),
     packInventory: () => request<{ packs: PackItem[] }>("/marketplace/packs/inventory"),
     buyPack: (id: string) => request<{ user: UserProfile; quantity: number }>(`/marketplace/packs/${id}/buy`, { method: "POST" }),
-    openPack: (id: string) => request<{ cards: Performer[]; remainingPacks: number }>(`/marketplace/packs/${id}/open`, { method: "POST" }),
+    openPack: (id: string) =>
+      request<{
+        cards: Performer[];
+        pulls?: { card: Performer; isNew: boolean; shardsGained: number }[];
+        totalShardsGained?: number;
+        pityTriggered?: boolean;
+        user?: UserProfile;
+        remainingPacks: number;
+      }>(`/marketplace/packs/${id}/open`, { method: "POST" }),
     buyAvatar: (id: string) => request<{ user: UserProfile; avatar: AvatarItem }>(`/marketplace/avatars/${id}/buy`, { method: "POST" }),
     buy: (cardId: string) =>
       request<{ user: UserProfile; card: Performer; quantity: number }>(
@@ -412,10 +463,17 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify(card),
       }),
+    bulkAdjustCardPrices: (payload: { operation: "increase" | "decrease"; mode: "fixed" | "percent"; amount: number; rarity?: Rarity; minOverall?: number; maxOverall?: number; rounding?: "nearest" | "up" | "down" }) =>
+      request<{ matched: number; modified: number; preview: { id: string; oldPrice: number; newPrice: number }[] }>("/admin/cards/bulk-price", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
     deleteCard: (id: string) =>
       request<{ deleted: boolean }>(`/admin/cards/${id}`, {
         method: "DELETE",
       }),
+    generateBotDeck: (payload: { targetOvr: number; cardCount: number; rarities?: Rarity[]; minOvr?: number; maxOvr?: number }) =>
+      request<{ deckCardIds: string[]; cards: { id: string; name: string; overall: number; rarity: Rarity }[]; averageOvr: number; difference: number }>("/admin/bots/generate-deck", { method: "POST", body: JSON.stringify(payload) }),
     createBot: (bot: Omit<BotOpponent, "id">) =>
       request<{ bot: BotOpponent }>("/admin/bots", {
         method: "POST",
@@ -508,5 +566,244 @@ export const api = {
     createPack: (body: Omit<PackItem, "id" | "owned" | "quantity">) => request<{ pack: PackItem }>("/admin/packs", { method: "POST", body: JSON.stringify(body) }),
     updatePack: (id: string, body: Partial<Omit<PackItem, "id" | "owned" | "quantity">>) => request<{ pack: PackItem }>(`/admin/packs/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     deletePack: (id: string) => request<{ deleted: boolean }>(`/admin/packs/${id}`, { method: "DELETE" }),
+    listAssets: () =>
+      request<{
+        b2Files: Array<{
+          fileId: string;
+          fileName: string;
+          contentType: string;
+          contentLength: number;
+          uploadTimestamp: number;
+          mediaKind: "image" | "video" | "audio" | "other";
+          url: string;
+          inUse: boolean;
+        }>;
+        b2Error: string | null;
+        usedAssets: Array<{
+          url: string;
+          source: string;
+          entityName: string;
+          entityId: string;
+          field: string;
+          mediaKind: "image" | "video" | "audio" | "other";
+          isBackblaze: boolean;
+          b2Key: string | null;
+        }>;
+      }>("/admin/assets"),
+    deleteB2Asset: (fileName: string, fileId: string) =>
+      request<{ deleted: boolean }>("/admin/assets/b2", {
+        method: "DELETE",
+        body: JSON.stringify({ fileName, fileId }),
+      }),
+  },
+
+  streetSiege: {
+    getProgress: () =>
+      request<{
+        progress: {
+          highestLevelUnlocked: number;
+          completedLevels: number[];
+          highestWaveByLevel: Record<string, number>;
+          territoriesOwned: string[];
+          totalWins: number;
+          totalMatches: number;
+          totalEnemiesDefeated: number;
+        };
+        recentMatches: Array<{
+          id: string;
+          level: number;
+          territoryId: string;
+          status: "victory" | "defeat";
+          highestWaveReached: number;
+          frontIntegrity: number;
+          enemiesDefeated: number;
+          rewardCoins: number;
+          rewardExp: number;
+          completedAt: string;
+        }>;
+      }>("/street-siege/progress"),
+    start: (level: number, cardIds: string[]) =>
+      request<{ matchId: string; level: number; territoryId: string }>("/street-siege/start", {
+        method: "POST",
+        body: JSON.stringify({ level, cardIds }),
+      }),
+    complete: (body: {
+      matchId: string;
+      outcome: "victory" | "defeat";
+      highestWaveReached: number;
+      frontIntegrity: number;
+      enemiesDefeated: number;
+      deployedCardIds: string[];
+    }) =>
+      request<{
+        user: UserProfile;
+        progress: {
+          highestLevelUnlocked: number;
+          completedLevels: number[];
+          highestWaveByLevel: Record<string, number>;
+          territoriesOwned: string[];
+          totalWins: number;
+          totalMatches: number;
+          totalEnemiesDefeated: number;
+        };
+        rewardCoins: number;
+        rewardExp: number;
+        outcome: "victory" | "defeat";
+      }>("/street-siege/complete", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  },
+
+  gang: {
+    getStages: () =>
+      request<{
+        stages: import("../gang/types").GangStageDef[];
+        enemies: import("../gang/types").GangEnemyDef[];
+      }>("/gang/stages"),
+    getProgress: () =>
+      request<{ progress: import("../gang/types").GangProgressData }>("/gang/progress"),
+    getDeck: () =>
+      request<{
+        cards: import("../gang/types").GangDeckCard[];
+        enemies: import("../gang/types").GangEnemyDef[];
+        abilities: Record<string, { id: string; name: string; description: string; energyCost: number; cooldown: number }>;
+      }>("/gang/deck"),
+    startMatch: (stageId: string, deckCardIds: string[]) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>("/gang/matches/start", {
+        method: "POST",
+        body: JSON.stringify({ stageId, deckCardIds }),
+      }),
+    getMatch: (matchId: string) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot; user?: UserProfile }>(
+        `/gang/matches/${matchId}`
+      ),
+    deploy: (matchId: string, body: { cardId: string; lane: number; col: number; actionKey?: string }) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>(`/gang/matches/${matchId}/deploy`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    activateAbility: (matchId: string, body: { unitId: string; actionKey?: string }) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>(`/gang/matches/${matchId}/ability`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    pause: (matchId: string) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>(`/gang/matches/${matchId}/pause`, {
+        method: "POST",
+      }),
+    resume: (matchId: string) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>(`/gang/matches/${matchId}/resume`, {
+        method: "POST",
+      }),
+    setSpeed: (matchId: string, speed: 1 | 2) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>(`/gang/matches/${matchId}/speed`, {
+        method: "POST",
+        body: JSON.stringify({ speed }),
+      }),
+    abandon: (matchId: string) =>
+      request<{ match: import("../gang/types").GangMatchSnapshot }>(`/gang/matches/${matchId}/abandon`, {
+        method: "POST",
+      }),
+    getOutcomeStory: (matchId: string) =>
+      request<{ story: import("../gang/types").GangOutcomeStory | null }>(`/gang/matches/${matchId}/story`),
+    adminListStories: () =>
+      request<{ stories: import("../gang/types").GangOutcomeStory[] }>("/gang/admin/stories"),
+    adminSaveStory: (storyId: string, body: Omit<import("../gang/types").GangOutcomeStory, "storyId">) =>
+      request<{ story: import("../gang/types").GangOutcomeStory }>(`/gang/admin/stories/${storyId}`, {
+        method: "PUT", body: JSON.stringify(body),
+      }),
+    adminDeleteStory: (storyId: string) =>
+      request<{ deleted: boolean }>(`/gang/admin/stories/${storyId}`, { method: "DELETE" }),
+    adminOverview: () =>
+      request<{
+        stages: import("../gang/types").GangStageDef[];
+        enemies: import("../gang/types").GangEnemyDef[];
+        cardConfigs: (import("../gang/types").GangDeckCard & { movementBehavior?: string })[];
+        abilities: Record<string, { id: string; name: string; description: string; energyCost: number; cooldown: number }>;
+      }>("/gang/admin/overview"),
+    adminSaveStage: (stageId: string, body: Partial<import("../gang/types").GangStageDef>) =>
+      request<{ stage: import("../gang/types").GangStageDef }>(`/gang/admin/stages/${stageId}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    adminSaveEnemy: (enemyId: string, body: Partial<import("../gang/types").GangEnemyDef>) =>
+      request<{ enemy: import("../gang/types").GangEnemyDef }>(`/gang/admin/enemies/${enemyId}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    adminSaveCardConfig: (cardId: string, body: Record<string, unknown>) =>
+      request<{ config: unknown }>(`/gang/admin/cards/${cardId}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+  },
+
+  progression: {
+    getSummary: () =>
+      request<{
+        user: UserProfile;
+        progression: {
+          expPerLevel: number;
+          expIntoLevel: number;
+          expForNextLevel: number;
+          nextLevelTotalExp: number;
+          nextLevelExpRemaining: number;
+          maxCardLevel: number;
+          unlockedBotRanks: string[];
+          highestBotRank: string;
+          unlockedRarities: string[];
+          highestRarity: string;
+        };
+        energyBundles: { id: string; energy: number; goldCost: number; enabled: boolean }[];
+        botRanks: { rankId: string; name: string; requiredLevel: number; description: string; difficulties: string[]; botIds: string[]; enabled: boolean }[];
+        rarityUnlocks: { rarity: string; requiredLevel: number; marketAvailable: boolean; enabled: boolean }[];
+        levelMilestoneRewards: { id: string; level: number; type: "gold" | "card" | "avatar"; quantity: number; enabled: boolean; cardName?: string; avatarName?: string; imageUrl?: string }[];
+        activityCosts: Record<string, number>;
+        offlinePracticeFree: boolean;
+        upgradeThresholds: { accountLevel: number; maxCardLevel: number }[];
+      }>("/progression/summary"),
+    buyEnergy: (bundleId: string, idempotencyKey?: string) =>
+      request<{ user: UserProfile; purchasedEnergy: number; goldSpent: number }>("/progression/energy/buy", {
+        method: "POST",
+        body: JSON.stringify({ bundleId, idempotencyKey }),
+      }),
+    upgradeCard: (cardId: string, idempotencyKey?: string) =>
+      request<{
+        user: UserProfile;
+        cardId: string;
+        cardLevel: number;
+        maxCardLevel: number;
+        goldSpent: number;
+        nextUpgradeCost: number | null;
+        unlockedSceneIds: string[];
+        newlyUnlockedScenes: { sceneId: string; name: string; category: string; assetUrl: string }[];
+      }>("/progression/cards/upgrade", {
+        method: "POST",
+        body: JSON.stringify({ cardId, idempotencyKey }),
+      }),
+    getScenes: () =>
+      request<{
+        characters: {
+          cardId: string;
+          cardName: string;
+          portraitUrl: string;
+          cardLevel: number;
+          scenes: {
+            sceneId: string;
+            name: string;
+            category: "victory" | "defeat" | "other";
+            requiredCardLevel: number;
+            unlocked: boolean;
+            assetUrl: string | null;
+          }[];
+        }[];
+      }>("/progression/scenes"),
+    adminGetConfig: () => request<{ config: Record<string, any> }>("/progression/admin/config"),
+    adminSaveConfig: (config: Record<string, any>) =>
+      request<{ config: Record<string, any> }>("/progression/admin/config", {
+        method: "PUT",
+        body: JSON.stringify(config),
+      }),
   },
 };

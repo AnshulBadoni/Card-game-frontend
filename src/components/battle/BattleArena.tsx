@@ -9,17 +9,17 @@ interface BattleArenaProps {
   match: BattleMatchState;
   onSelectCard: (card: Performer) => void;
   onSelectAttribute: (attr: AttributeKey) => void;
-  onNextRound: () => void;
-  onForfeit: () => void;
-}
+    onNextRound: () => void;
+    onForfeit: () => void;
+  }
 
-export const BattleArena: React.FC<BattleArenaProps> = ({
-  match,
-  onSelectCard,
-  onSelectAttribute,
-  onNextRound,
-  onForfeit,
-}) => {
+  export const BattleArena: React.FC<BattleArenaProps> = ({
+    match,
+    onSelectCard,
+    onSelectAttribute,
+    onNextRound,
+    onForfeit,
+  }) => {
   const isReveal = match.status === "round_reveal";
   const lastRecord = match.history[match.history.length - 1] ?? null;
 

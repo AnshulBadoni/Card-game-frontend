@@ -36,7 +36,10 @@ import { SeasonStudio } from "./admin/SeasonStudio";
 import { GameCard, RARITY_CARD_STYLES } from "./GameCard";
 import { AvatarPackStudio } from "./admin/AvatarPackStudio";
 import { BotStudio } from "./admin/BotStudio";
+import { GangAdminStudio } from "./admin/GangAdminStudio";
+import { ProgressionAdminStudio } from "./admin/ProgressionAdminStudio";
 import { MediaUrlField } from "./admin/MediaUrlField";
+import { AssetsStudio } from "./admin/AssetsStudio";
 
 interface AdminPageProps {
   cards: Performer[];
@@ -75,7 +78,7 @@ interface TpdbPerformerResult {
   };
 }
 
-type AdminTab = "cards" | "stories" | "seasons" | "catalogue" | "bots" | "tpdb";
+type AdminTab = "cards" | "progression" | "gang" | "stories" | "seasons" | "catalogue" | "bots" | "assets" | "tpdb";
 type CardEditorTab = "core" | "media" | "bio";
 
 const TOKEN_STORAGE_KEY = "acc_tpdb_token";
@@ -97,10 +100,13 @@ const LABEL =
 
 const ADMIN_TABS: { id: AdminTab; label: string }[] = [
   { id: "cards", label: "Cards & TPDB" },
+  { id: "progression", label: "Progression & Economy" },
+  { id: "gang", label: "Gang Mode" },
   { id: "stories", label: "Story Builder" },
   { id: "seasons", label: "Seasons" },
   { id: "catalogue", label: "Avatars & Packs" },
   { id: "bots", label: "Bots" },
+  { id: "assets", label: "Assets" },
   { id: "tpdb", label: "TPDB APIs" },
 ];
 
@@ -160,6 +166,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catalogFilter, setCatalogFilter] = useState("");
   const [catalogRarity, setCatalogRarity] = useState<Rarity | "all">("all");
+  const [bulkPriceOperation, setBulkPriceOperation] = useState<"increase" | "decrease">("increase");
+  const [bulkPriceMode, setBulkPriceMode] = useState<"fixed" | "percent">("percent");
+  const [bulkPriceAmount, setBulkPriceAmount] = useState(10);
+  const [bulkPriceRarity, setBulkPriceRarity] = useState<Rarity | "all">("all");
+  const [bulkPriceBusy, setBulkPriceBusy] = useState(false);
 
   // TPDB Quick Import state
   const [tpdbOpen, setTpdbOpen] = useState(false);
@@ -587,6 +598,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               onRefreshData={onRefreshData}
               onToast={onToast}
             />
+          </div>
+        ) : adminTab === "progression" ? (
+          <div className="anim-enter-bottom">
+            <ProgressionAdminStudio cards={cards} bots={bots} onToast={onToast} />
+          </div>
+        ) : adminTab === "gang" ? (
+          <div className="anim-enter-bottom">
+            <GangAdminStudio onToast={onToast} />
+          </div>
+        ) : adminTab === "assets" ? (
+          <div className="anim-enter-bottom">
+            <AssetsStudio />
           </div>
         ) : adminTab === "seasons" ? (
           <div className="anim-enter-bottom">
@@ -1373,6 +1396,64 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     )}
                   </div>
                 </div>
+              </div>
+
+              <div className="border border-[#30343d] bg-[#101216] p-3 sm:p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-white">Bulk Market Price Adjustment</h3>
+                    <p className="mt-1 text-[11px] text-[#8e95a2]">Adjust active catalogue card prices in one operation. Minimum price remains 10G.</p>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                    {bulkPriceRarity === "all" ? cards.filter(c => c && c.price >= 0).length : cards.filter(c => c.rarity === bulkPriceRarity).length} cards in scope
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <label className="space-y-1">
+                    <span className={LABEL}>Action</span>
+                    <select value={bulkPriceOperation} onChange={e => setBulkPriceOperation(e.target.value as "increase" | "decrease")} className={INPUT}>
+                      <option value="increase">Increase prices</option><option value="decrease">Decrease prices</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className={LABEL}>Adjustment</span>
+                    <select value={bulkPriceMode} onChange={e => setBulkPriceMode(e.target.value as "fixed" | "percent")} className={INPUT}>
+                      <option value="percent">Percentage (%)</option><option value="fixed">Fixed Gold (G)</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className={LABEL}>{bulkPriceMode === "percent" ? "Percent" : "Gold amount"}</span>
+                    <input type="number" min="0.01" step={bulkPriceMode === "percent" ? "0.5" : "1"} value={bulkPriceAmount} onChange={e => setBulkPriceAmount(Number(e.target.value))} className={INPUT}/>
+                  </label>
+                  <label className="space-y-1">
+                    <span className={LABEL}>Card rarity</span>
+                    <select value={bulkPriceRarity} onChange={e => setBulkPriceRarity(e.target.value as Rarity | "all")} className={INPUT}>
+                      <option value="all">All rarities</option>{RARITIES.map(r => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                  </label>
+                  <div className="flex items-end">
+                    <button type="button" disabled={bulkPriceBusy || !Number.isFinite(bulkPriceAmount) || bulkPriceAmount <= 0} onClick={async () => {
+                      const scopeCount = cards.filter(c => bulkPriceRarity === "all" || c.rarity === bulkPriceRarity).length;
+                      const changeLabel = bulkPriceMode === "percent" ? `${bulkPriceAmount}%` : `${bulkPriceAmount.toLocaleString()}G`;
+                      if (!window.confirm(`${bulkPriceOperation === "increase" ? "Increase" : "Decrease"} ${scopeCount} ${bulkPriceRarity === "all" ? "cards" : bulkPriceRarity + " cards"} by ${changeLabel}? This changes catalogue prices permanently.`)) return;
+                      setBulkPriceBusy(true);
+                      try {
+                        const result = await api.admin.bulkAdjustCardPrices({
+                          operation: bulkPriceOperation, mode: bulkPriceMode, amount: bulkPriceAmount,
+                          ...(bulkPriceRarity !== "all" ? { rarity: bulkPriceRarity } : {}),
+                          rounding: "nearest",
+                        });
+                        onToast(`Updated ${result.modified} of ${result.matched} card prices.`);
+                        await onRefreshData();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : "Bulk price adjustment failed.");
+                      } finally { setBulkPriceBusy(false); }
+                    }} className="h-9 w-full border border-[var(--accent)] bg-[var(--accent)] px-3 text-[10px] font-black uppercase tracking-wider text-black disabled:opacity-50">
+                      {bulkPriceBusy ? "Updating…" : "Apply to cards"}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-[#727987]">This adjusts the selected rarity or the entire catalogue. Individual card prices remain editable below. Changes are permanent; use the opposite action to reverse them.</p>
               </div>
 
               {filteredCatalog.length === 0 ? (

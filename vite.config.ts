@@ -8,7 +8,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5174,
     watch: {
-      ignored: ['**/*.crdownload'],
+      ignored: ['**/*.crdownload', '**/*.zip', '**/public/**', '**/images/**'],
     },
     proxy: {
       '/api': {

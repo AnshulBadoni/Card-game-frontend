@@ -72,6 +72,100 @@ html.work-mode iframe {
   border-color: #c9a96e;
 }
 
+/* ── Shared Navbar (.fx-topbar) Dark & Light Support ── */
+html:not(.light-mode) .fx-topbar {
+  background-color: #0f1626 !important;
+  border-color: #1f2b42 !important;
+  color: #e8eef7 !important;
+}
+html:not(.light-mode) .fx-topbar a,
+html:not(.light-mode) .fx-topbar button {
+  color: #cbd5e1;
+}
+html:not(.light-mode) .fx-topbar button[aria-current="page"] {
+  color: #60a5fa !important;
+}
+
+/* ── Light Mode Support ── */
+html.light-mode {
+  color-scheme: light;
+}
+
+html.light-mode body,
+html.light-mode #root {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html.light-mode main:not(.fx-root),
+html.light-mode [class*="bg-[#0"] {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+html.light-mode [class*="bg-[#1"]:not([class*="bg-[#1c5bbb]"]):not([class*="bg-[#164d9d]"]) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html.light-mode [class*="bg-[#2"]:not([class*="bg-[#205fc1]"]):not([class*="bg-[#2463c5]"]):not([class*="bg-[#2563eb]"]):not([class*="bg-[#2865c5]"]) {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html.light-mode [role="dialog"],
+html.light-mode .bg-black\/25,
+html.light-mode .bg-black\/30,
+html.light-mode .bg-black\/35,
+html.light-mode .bg-black\/40 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html.light-mode [class*="border-[#2"],
+html.light-mode [class*="border-[#3"],
+html.light-mode [class*="border-[#4"],
+html.light-mode [class*="border-[#5"],
+html.light-mode .border-white\/10,
+html.light-mode .border-white\/15,
+html.light-mode .border-white\/\[0\.07\],
+html.light-mode .border-white\/\[0\.08\] {
+  border-color: #cbd5e1 !important;
+}
+
+html.light-mode .text-white:not(.bg-rose-500):not(.bg-\[\#4f7cff\]):not(.bg-\[\#8f2436\]):not(.bg-\[\#205fc1\]):not(.bg-\[\#2563eb\]):not(.bg-emerald-500):not(.bg-purple-500),
+html.light-mode .text-zinc-100,
+html.light-mode .text-zinc-200,
+html.light-mode [class*="text-[#f"],
+html.light-mode [class*="text-[#e"],
+html.light-mode [class*="text-[#d"] {
+  color: #0f172a !important;
+}
+
+html.light-mode .text-zinc-300,
+html.light-mode .text-zinc-400,
+html.light-mode [class*="text-[#8"],
+html.light-mode [class*="text-[#9"],
+html.light-mode [class*="text-[#a"],
+html.light-mode [class*="text-[#b"],
+html.light-mode .text-white\/70,
+html.light-mode .text-white\/60,
+html.light-mode .text-white\/50,
+html.light-mode .text-white\/40,
+html.light-mode .text-white\/35 {
+  color: #475569 !important;
+}
+
+html.light-mode .input-admin {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light-mode ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
 @keyframes cp-rotate-star {
   0% {
     transform: rotate(0deg);
@@ -338,3 +432,165 @@ html.work-mode iframe {
     animation: none;
   }
 }
+
+
+/* ─── Circ─ portrait orbs ─────────────────────────────── */
+.g-orb {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 2.5px;
+  background: conic-gradient(
+    from -90deg,
+    var(--ring-color, #c9a35a) var(--ring, 0%),
+    rgba(255, 255, 255, 0.06) 0
+  );
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.7),
+    0 4px 14px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 160ms ease;
+}
+
+/* decorative metallic ring for the wave orb */
+.g-orb--wave {
+  background: conic-gradient(
+    from -90deg,
+    #f1e6cf,
+    #c9a35a 45%,
+    #8a6a1e 55%,
+    #c9a35a 100%
+  );
+}
+
+/* HP-ring for crew portraits */
+.g-orb--ally {
+  --ring-color: #3ecf72;
+}
+
+.g-orb--active {
+  box-shadow:
+    0 0 0 1px rgba(241, 230, 207, 0.75),
+    0 0 16px rgba(241, 230, 207, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.g-orb__inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #2a1a3c 0%, #0a0412 78%);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.9),
+    inset 0 0 18px rgba(80, 30, 120, 0.35);
+}
+
+.g-orb__label {
+  margin-top: 3px;
+  color: #8f7ba8;
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ─── Hairline + diamond crest ────────────────────────── */
+.g-hair {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(143, 123, 168, 0.55),
+    transparent
+  );
+}
+
+.g-crest {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border: 1px solid rgba(201, 163, 90, 0.75);
+  background: rgba(9, 4, 14, 0.9);
+  transform: rotate(45deg);
+  box-shadow: 0 0 5px rgba(201, 163, 90, 0.35);
+}
+
+/* ─── Ornate stat sockets ─────────────────────────────── */
+.g-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 48px;
+  padding: 6px 8px 5px;
+  background: linear-gradient(180deg, rgba(24, 13, 34, 0.94), rgba(9, 4, 14, 0.94));
+  border: 1px solid rgba(155, 125, 196, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 18px rgba(80, 30, 120, 0.25),
+    0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.g-stat::before,
+.g-stat::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border: 1px solid rgba(201, 163, 90, 0.55);
+  background: #0a0412;
+  transform: rotate(45deg);
+}
+.g-stat::before { top: -3px; }
+.g-stat::after  { bottom: -3px; }
+
+.g-stat__icon {
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+}
+.g-stat__icon--danger { color: #ff8095; }
+.g-stat__icon--ally   { color: #7fdca0; }
+
+.g-stat__value {
+  color: #f1e6cf;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.g-stat__label {
+  color: #8f7ba8;
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* ─── Mobile trims ────────────────────────────────────── */
+@media (max-width: 640px) {
+  .g-orb__label { font-size: 5px; letter-spacing: 0.24em; }
+  .g-stat { min-width: 42px; padding: 5px 6px 4px; }
+  .g-stat__value { font-size: 12px; }
+  .g-stat__label { font-size: 5.5px; letter-spacing: 0.2em; }
+  .g-crest { width: 4px; height: 4px; }
+}
+
+/* Shared HUD colors follow the active semantic theme. */
+.fx-topbar { color: var(--text-primary) !important; background: var(--bg-surface) !important; border-color: var(--border-subtle) !important; }
+.fx-topbar button { color: var(--text-secondary); }
+.fx-topbar button:hover { color: var(--text-primary); }
+.fx-topbar button[aria-current="page"] { color: var(--accent) !important; }

@@ -1,176 +1,228 @@
-
-import React from "react";
-import { ArrowLeft, LogOut, Mail, Settings, Star } from "lucide-react";
+import React, { useState } from "react";
+import { LogOut, Mail, Moon, Settings, Sun, Zap } from "lucide-react";
 import { ActiveScreen, UserProfile } from "../types/game";
+import type { ColorMode } from "../utils/theme";
 
 interface TopHudBarProps {
   activeScreen: ActiveScreen;
   onNavigate: (screen: ActiveScreen) => void;
   player: UserProfile;
+  avatarUrl?: string;
+  isAdmin?: boolean;
   onNotify?: () => void;
   unreadCount?: number;
+  colorMode?: ColorMode;
+  onToggleColorMode?: () => void;
+  onEnergyClick?: () => void;
   onSettings?: () => void;
   onLogout?: () => void;
 }
+
+const focus =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c5bbb]";
 
 export const TopHudBar: React.FC<TopHudBarProps> = ({
   activeScreen,
   onNavigate,
   player,
+  avatarUrl,
+  isAdmin = false,
   onNotify,
   unreadCount = 0,
+  colorMode = "dark",
+  onToggleColorMode,
+  onEnergyClick,
   onSettings,
   onLogout,
 }) => {
-  const isOverlay = activeScreen == "stories";
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const showBack = activeScreen !== "dashboard";
+  const displayName = (player.username || "PLAYER").trim() || "PLAYER";
+  const initial = displayName[0].toUpperCase();
+  const hasAvatar = Boolean(avatarUrl) && !avatarFailed;
+  const userEnergy = player.energy ?? 100;
+  const userMaxEnergy = player.maxEnergy ?? 100;
+  const userShards = player.shards ?? 0;
 
-  const BackButton = () => (
-    <button
-      type="button"
-      onClick={() => onNavigate("dashboard")}
-      aria-label="Back to Home"
-      title="Back to Home"
-      className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#15171c]/80 text-[#d1d5db] transition hover:text-white"
-    >
-      <ArrowLeft className="h-4 w-4" />
-    </button>
-  );
-
-  const PlayerIdentity = ({ mobile = false }: { mobile?: boolean }) => (
-    <button
-      type="button"
-      onClick={() => onNavigate("dashboard")}
-      className="group flex min-w-0 items-center gap-2 text-left sm:gap-3"
-    >
-      <img
-        src="/assets/club-crest.png"
-        alt="Card Club"
-        data-safe="true"
-        className={
-          mobile
-            ? "h-10 w-12 shrink-0 object-contain"
-            : "w-24 shrink-0 rounded-lg object-contain"
-        }
-      />
-
-      <div className="min-w-0">
-        <div className="truncate font-display text-sm font-bold tracking-tight text-white sm:text-base">
-          {player.username}
-        </div>
-        <div className="truncate text-[11px] font-medium text-[#8e95a2]">
-          Lv. {player.level} · {player.exp} EXP
-        </div>
-      </div>
-    </button>
-  );
-
-  const Actions = () => (
-    <>
-      <button
-        type="button"
-        onClick={onNotify}
-        className="relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#b4bac4] transition hover:bg-[#181a20] hover:text-white"
-        title="Notifications"
-        aria-label="Notifications"
-      >
-        <Mail className="h-4.5 w-4.5" />
-        {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-[#0d1014] bg-[#ef4444] px-1 text-[9px] font-black text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
-      </button>
-
-      <button
-        type="button"
-        onClick={onSettings}
-        className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg transition ${
-          activeScreen === "admin"
-            ? "bg-[#181a20] text-[#c8f92a]"
-            : "text-[#b4bac4] hover:bg-[#181a20] hover:text-white"
-        }`}
-        title="Extras & Admin"
-        aria-label="Extras & Admin"
-      >
-        <Settings className="h-4.5 w-4.5" />
-      </button>
-
-      {onLogout && (
-        <button
-          type="button"
-          onClick={onLogout}
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#b4bac4] transition hover:bg-[#181a20] hover:text-red-400"
-          title="Sign Out"
-          aria-label="Sign Out"
-        >
-          <LogOut className="h-4.5 w-4.5" />
-        </button>
-      )}
-    </>
-  );
-
-  const Gold = () => (
-    <div className="flex items-center gap-2 text-xs font-bold text-white tabular-nums sm:text-sm">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#2563eb] text-[11px] font-extrabold text-white">
-        G
-      </span>
-      <span>{player.coins.toLocaleString()}</span>
-    </div>
-  );
-
-  const Gems = () => (
-    <div className="flex items-center gap-2 text-xs font-bold text-white tabular-nums sm:text-sm">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#eab308] text-[#0b0c0e]">
-        <Star className="h-3 w-3 fill-current" />
-      </span>
-      <span>{player.gems.toLocaleString()}</span>
-    </div>
-  );
-
+  const navTabs: { label: string; screen: ActiveScreen; isNew?: boolean }[] = [
+    { label: "Home", screen: "dashboard" },
+    { label: "Profile", screen: "profile" },
+    { label: "Gang Mode", screen: "gang", isNew: true },
+    { label: "Battle", screen: "battle" },
+    { label: "Stories", screen: "stories" },
+    { label: "My Cards", screen: "collection" },
+    { label: "Market", screen: "shop" },
+    ...(isAdmin ? [{ label: "Extras", screen: "admin" as ActiveScreen }] : []),
+  ];
 
   return (
-    <header
-        className={`z-30 w-full shrink-0 bg-transparent ${
-          isOverlay ? "fixed inset-x-0 top-0" : "relative"
-        }`}
+    <header className="fx-topbar relative z-30 flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] sm:px-5">
+      {/* Left: Avatar + Name + Level */}
+      <button
+        type="button"
+        onClick={() => onNavigate("profile")}
+        title="Open player profile"
+        aria-label="Open player profile"
+        className={`flex min-w-0 max-w-[40%] items-center gap-2.5 text-left cursor-pointer 2xl:max-w-[220px] ${focus}`}
       >
+        <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden bg-[var(--bg-elevated)] text-sm font-bold text-[var(--text-primary)] [clip-path:polygon(0_0,100%_0,100%_calc(100%_-_8px),calc(100%_-_8px)_100%,0_100%)]">
+          {hasAvatar ? (
+            <img
+              src={avatarUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+              className="h-full w-full object-cover object-top"
+            />
+          ) : (
+            initial
+          )}
+        </span>
 
-      {/* DESKTOP: Original layout preserved */}
-      <div className="mx-auto hidden w-full max-w-360 items-center justify-between gap-3 px-4 py-3 sm:flex sm:px-6">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-display text-[19px] font-semibold uppercase italic leading-none">
+            {displayName}
+          </span>
+          <span className="shrink-0 bg-[var(--bg-hover)] px-2 py-px font-display text-[12px] font-bold text-[var(--text-primary)] [clip-path:polygon(3px_0,100%_0,calc(100%-3px)_100%,0_100%)]">
+            LV {player.level}
+          </span>
+        </span>
+      </button>
 
-        <div className="flex min-w-0 items-center gap-3">
-          {/*{showBack && <BackButton />}*/}
-          <PlayerIdentity />
+      {/* Center: Primary Navigation Tabs */}
+      <nav
+        aria-label="Primary menu"
+        className="flex min-w-0 items-stretch justify-center gap-4 overflow-x-auto self-stretch sm:gap-5"
+      >
+        {navTabs.map((tab) => {
+          const active = activeScreen === tab.screen;
+          return (
+            <button
+              key={tab.screen}
+              type="button"
+              onClick={() => onNavigate(tab.screen)}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex items-center gap-1.5 whitespace-nowrap font-display text-[15px] font-semibold uppercase italic tracking-wide transition-colors cursor-pointer ${focus} ${
+                active
+                  ? "text-[var(--accent)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {tab.label}
+              {tab.isNew && (
+                <span className="bg-[#dce9f9] px-1.5 py-px font-display text-[10px] font-bold uppercase text-[#184b91] [clip-path:polygon(3px_0,100%_0,calc(100%-3px)_100%,0_100%)]">
+                  New
+                </span>
+              )}
+              {active && (
+                <span className="absolute inset-x-0 bottom-0 h-[3px] bg-[var(--accent)]" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Right: Energy, Gold, Shards, Theme, Inbox, Settings, Logout */}
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={onEnergyClick ?? (() => onNavigate("shop"))}
+          title="Account Energy (buy in Market)"
+          aria-label={`${userEnergy} of ${userMaxEnergy} energy`}
+          className={`flex items-center gap-1.5 px-1.5 sm:px-2 cursor-pointer hover:opacity-80 transition ${focus}`}
+        >
+          <span className="grid h-5 w-5 place-items-center bg-[#fef3c7] text-[#b45309]">
+            <Zap className="h-3.5 w-3.5" />
+          </span>
+          <span className="font-display text-[18px] font-semibold tabular-nums leading-none">
+            {userEnergy}/{userMaxEnergy}
+          </span>
+        </button>
+
+        <span className="hidden h-5 w-px bg-[#cbd7e5] sm:block" />
+
+        <div
+          title="Coins"
+          aria-label={`${player.coins.toLocaleString()} coins`}
+          className="hidden items-center gap-1.5 px-1.5 sm:flex sm:px-2"
+        >
+          {/*<span className="grid h-5 w-5 place-items-center bg-[#dce8f7] text-[11px] font-bold text-[#174b91]">*/}
+            <img className="size-6" src="public/assets/icons/gold.png" alt="" />
+          {/*</span>*/}
+          <span className="font-display text-[18px] font-semibold tabular-nums leading-none">
+            {player.coins.toLocaleString()}
+          </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-4 sm:gap-5">
-          <Gold />
-          <Gems />
-          <Actions />
-        </div>
-      </div>
+        <span className="hidden h-5 w-px bg-[#cbd7e5] md:block" />
 
-      {/* MOBILE: Independent compact layout */}
-      <div className="flex w-full flex-col gap-2 px-3 py-2.5 sm:hidden">
-
-        {/* Identity and actions */}
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            {showBack && <BackButton />}
-            <PlayerIdentity mobile />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-0">
-            <Actions />
-          </div>
+        <div
+          title="Shards"
+          aria-label={`${userShards} shards`}
+          className="hidden items-center gap-1.5 px-1.5 md:flex sm:px-2"
+        >
+          <span className="h-2.5 w-2.5 rotate-45 bg-[#4e79b9]" />
+          <span className="font-display text-[18px] font-semibold tabular-nums leading-none">
+            {userShards}
+          </span>
         </div>
 
-        {/* Compact currency group */}
-        <div className="flex items-center justify-end">
-          <div className="flex items-center gap-4 rounded-lg border border-[#292a30] bg-[#15171c] px-3 py-1.5">
-            <Gold />
-            <div className="h-4 w-px bg-[#34363d]" />
-            <Gems />
-          </div>
-        </div>
+        {onToggleColorMode && (
+          <button
+            type="button"
+            onClick={onToggleColorMode}
+            className={`ml-1 grid h-8 w-8 place-items-center text-[#526a88] transition-colors hover:text-[#164d9d] cursor-pointer ${focus}`}
+            title={colorMode === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label={colorMode === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            {colorMode === "dark" ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4 text-[#164d9d]" />
+            )}
+          </button>
+        )}
+
+        {onNotify && (
+          <button
+            type="button"
+            onClick={onNotify}
+            className={`relative grid h-8 w-8 place-items-center text-[#526a88] transition-colors hover:text-[#164d9d] cursor-pointer ${focus}`}
+            title="Inbox"
+            aria-label="Inbox"
+          >
+            <Mail className="h-4 w-4" />
+            {unreadCount > 0 && (
+              <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+        )}
+
+        {onSettings && (
+          <button
+            type="button"
+            onClick={onSettings}
+            className={`grid h-8 w-8 place-items-center text-[#526a88] transition-colors hover:text-[#164d9d] cursor-pointer ${focus}`}
+            title="Theme & Settings"
+            aria-label="Theme & Settings"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        )}
+
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            className={`grid h-8 w-8 place-items-center text-[#526a88] transition-colors hover:text-rose-500 cursor-pointer ${focus}`}
+            title="Sign Out"
+            aria-label="Sign Out"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        )}
       </div>
     </header>
   );

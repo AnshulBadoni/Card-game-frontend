@@ -2,16 +2,22 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, getAuthToken, setAuthToken } from "./api/client";
 import { AuthScreen } from "./components/AuthScreen";
 import { SettingsModal } from "./components/SettingsModal";
-import { TopHudBar } from "./components/TopHudBar";
-import { applyThemePreset, loadSavedThemeId } from "./utils/theme";
-import { BottomNav } from "./components/BottomNav";
+import {
+  applyColorMode,
+  applyThemePreset,
+  ColorMode,
+  loadSavedColorMode,
+  loadSavedThemeId,
+} from "./utils/theme";
 import { DashboardScreen } from "./components/DashboardScreen";
 import { ShopScreen } from "./components/ShopScreen";
 import { CollectionScreen } from "./components/CollectionScreen";
 import { StoryScreen } from "./components/StoryScreen";
+import { GangModeScreen } from "./components/gang/GangModeScreen";
 import { AdminPage } from "./components/AdminPage";
 import { SeasonScreen } from "./components/SeasonScreen";
 import { InboxModal } from "./components/InboxModal";
+import { EnergyModal } from "./components/EnergyModal";
 import { BattlePage } from "./components/battle/BattlePage";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { BellRing, X } from "lucide-react";
@@ -21,11 +27,14 @@ import {
   BotOpponent,
   ClubEvent,
   FetishItem,
+  LeaderboardEntry,
   Performer,
   StoryChapter,
   TransactionItem,
   UserProfile,
 } from "./types/game";
+import { TopHudBar } from "./components/TopHudBar";
+import { ProfileScreen } from "./components/ProfileScreen";
 
 const OFFLINE_CACHE_KEY = "acc_offline_game_snapshot_v1";
 
@@ -48,7 +57,9 @@ const SCREEN_TO_PATH: Record<ActiveScreen, string> = {
   dashboard: "/",
   shop: "/market",
   collection: "/my-cards",
+  profile: "/profile",
   battle: "/battle",
+  gang: "/gang-mode",
   stories: "/stories",
   admin: "/extras",
   season: "/season",
@@ -69,11 +80,11 @@ export const App: React.FC = () => {
   const [offlineSession, setOfflineSession] = useState(false);
 
   const [bootstrapping, setBootstrapping] = useState<boolean>(() =>
-    Boolean(getAuthToken())
+    Boolean(getAuthToken()),
   );
 
   const [screen, setScreen] = useState<ActiveScreen>(() =>
-    pathToScreen(window.location.pathname)
+    pathToScreen(window.location.pathname),
   );
 
   const [cards, setCards] = useState<Performer[]>([]);
@@ -83,11 +94,12 @@ export const App: React.FC = () => {
   const [stories, setStories] = useState<StoryChapter[]>([]);
   const [fetishes, setFetishes] = useState<FetishItem[]>([]);
 
-  const [avatars, setAvatars] = useState<
-    import("./api/client").AvatarItem[]
-  >([]);
+  const [avatars, setAvatars] = useState<import("./api/client").AvatarItem[]>(
+    [],
+  );
 
   const [ownedAvatarIds, setOwnedAvatarIds] = useState<string[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
 
   const [storyBattleCtx, setStoryBattleCtx] = useState<{
     botId: string;
@@ -106,6 +118,20 @@ export const App: React.FC = () => {
     return saved;
   });
 
+  const [colorMode, setColorMode] = useState<ColorMode>(() => {
+    const saved = loadSavedColorMode();
+    applyColorMode(saved);
+    return saved;
+  });
+
+  const toggleColorMode = () => {
+    setColorMode((prev) => {
+      const next: ColorMode = prev === "dark" ? "light" : "dark";
+      applyColorMode(next);
+      return next;
+    });
+  };
+
   const [workMode, setWorkMode] = useState<boolean>(() => {
     const on = localStorage.getItem("acc_work_mode") === "true";
     document.documentElement.classList.toggle("work-mode", on);
@@ -123,17 +149,22 @@ export const App: React.FC = () => {
 
   const [showSettings, setShowSettings] = useState(false);
   const [showInbox, setShowInbox] = useState(false);
+  const [showEnergyModal, setShowEnergyModal] = useState(false);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
 
   const gameMusicRef = useRef<HTMLAudioElement>(null);
 
   const [gameMusicUrl, setGameMusicUrl] = useState(
-    () => localStorage.getItem("acc_game_music_url") ?? ""
+    () => localStorage.getItem("acc_game_music_track") ?? "/assets/audio/1.mp3",
+  );
+  const [gameMusicEnabled, setGameMusicEnabled] = useState(
+    () => localStorage.getItem("acc_game_music_enabled") !== "false",
   );
 
-  const [gameMusicVolume, setGameMusicVolume] = useState(
-    () => Number(localStorage.getItem("acc_game_music_volume") ?? "0.25")
+  const [gameMusicVolume, setGameMusicVolume] = useState(() =>
+    Number(localStorage.getItem("acc_game_music_volume") ?? "0.25"),
   );
 
   const storyAudioActiveRef = useRef(false);
@@ -141,9 +172,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const syncSettings = () => {
-      setGameMusicUrl(localStorage.getItem("acc_game_music_url") ?? "");
+      setGameMusicUrl(localStorage.getItem("acc_game_music_track") ?? "/assets/audio/1.mp3");
+      setGameMusicEnabled(localStorage.getItem("acc_game_music_enabled") !== "false");
       setGameMusicVolume(
-        Number(localStorage.getItem("acc_game_music_volume") ?? "0.25")
+        Number(localStorage.getItem("acc_game_music_volume") ?? "0.25"),
       );
     };
 
@@ -161,13 +193,12 @@ export const App: React.FC = () => {
         ? 0
         : Math.max(0, Math.min(1, gameMusicVolume));
 
-      if (target > 0 && user && gameMusicUrl) {
+      if (target > 0 && user && gameMusicUrl && gameMusicEnabled) {
         void audio.play().catch(() => undefined);
       }
 
       gameMusicFadeRef.current = window.setInterval(() => {
-        const next =
-          audio.volume + (target > audio.volume ? 0.05 : -0.05);
+        const next = audio.volume + (target > audio.volume ? 0.05 : -0.05);
 
         if (Math.abs(target - audio.volume) <= 0.05) {
           audio.volume = target;
@@ -196,13 +227,13 @@ export const App: React.FC = () => {
         window.clearInterval(gameMusicFadeRef.current);
       }
     };
-  }, [user, gameMusicUrl, gameMusicVolume]);
+  }, [user, gameMusicUrl, gameMusicVolume, gameMusicEnabled]);
 
   useEffect(() => {
     const audio = gameMusicRef.current;
     if (!audio) return;
 
-    if (!user || !gameMusicUrl) {
+    if (!user || !gameMusicUrl || !gameMusicEnabled) {
       audio.pause();
       return;
     }
@@ -222,7 +253,7 @@ export const App: React.FC = () => {
     return () => {
       document.removeEventListener("pointerdown", startOnInteraction);
     };
-  }, [user, gameMusicUrl, gameMusicVolume]);
+  }, [user, gameMusicUrl, gameMusicVolume, gameMusicEnabled]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -260,6 +291,7 @@ export const App: React.FC = () => {
       fetishesRes,
       avatarsRes,
       avatarOwnershipRes,
+      leaderboardRes,
     ] = await Promise.all([
       api.cards.list(),
       api.inventory.list(),
@@ -269,6 +301,7 @@ export const App: React.FC = () => {
       api.users.fetishes(),
       api.users.avatars(),
       api.users.avatarOwnership(),
+      api.users.leaderboard().catch(() => ({ leaderboard: [] })),
     ]);
 
     setCards(cardsRes.cards);
@@ -277,10 +310,7 @@ export const App: React.FC = () => {
     setBots(botsRes.bots);
 
     try {
-      localStorage.setItem(
-        "acc_cached_bots_v1",
-        JSON.stringify(botsRes.bots)
-      );
+      localStorage.setItem("acc_cached_bots_v1", JSON.stringify(botsRes.bots));
     } catch {
       // Storage can be unavailable.
     }
@@ -289,6 +319,19 @@ export const App: React.FC = () => {
     setFetishes(fetishesRes.fetishes);
     setAvatars(avatarsRes.avatars);
     setOwnedAvatarIds(avatarOwnershipRes.ownedAvatarIds);
+    setLeaderboard(
+      (leaderboardRes.leaderboard ?? []).map((row) => ({
+        rank: row.rank,
+        id: row.id,
+        player: row.username,
+        level: row.level,
+        wins: row.wins,
+        losses: row.losses,
+        battlesPlayed: row.battlesPlayed,
+        avatarUrl: row.avatarUrl,
+        rating: row.wins * 100 + row.level * 10,
+      })),
+    );
     setOfflineSession(false);
   }, []);
 
@@ -327,14 +370,14 @@ export const App: React.FC = () => {
             try {
               localStorage.setItem(
                 "acc_cached_bots_v1",
-                JSON.stringify(snapshot.bots)
+                JSON.stringify(snapshot.bots),
               );
             } catch {
               // Storage can be unavailable.
             }
 
             showToast(
-              "Backend unavailable. Loaded your last saved battle data; practice battles only."
+              "Backend unavailable. Loaded your last saved battle data; practice battles only.",
             );
           } else {
             setAuthToken(null);
@@ -360,7 +403,7 @@ export const App: React.FC = () => {
           ownedIds,
           bots,
           savedAt: Date.now(),
-        })
+        }),
       );
     } catch {
       // Offline cache is best-effort; never block gameplay.
@@ -384,7 +427,7 @@ export const App: React.FC = () => {
 
             if (active) {
               showToast(
-                "Connection restored. Full game features are available again."
+                "Connection restored. Full game features are available again.",
               );
             }
           } catch {
@@ -396,7 +439,7 @@ export const App: React.FC = () => {
           setOfflineSession(true);
           navigateTo("battle");
           showToast(
-            "Backend unavailable. Switched to battle-only practice mode."
+            "Backend unavailable. Switched to battle-only practice mode.",
           );
         }
       }
@@ -447,7 +490,7 @@ export const App: React.FC = () => {
       showToast(`Welcome, ${authedUser.username}!`);
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to load game data"
+        err instanceof Error ? err.message : "Failed to load game data",
       );
     }
   };
@@ -494,11 +537,14 @@ export const App: React.FC = () => {
 
   const handleUserUpdatedFromBattle = useCallback(
     async (updatedUser: UserProfile, msg?: string) => {
+      if (user && updatedUser.level > user.level) {
+        setLevelUp({ from: user.level, to: updatedUser.level });
+      }
       setUser(updatedUser);
       await refreshGameData();
       if (msg) showToast(msg);
     },
-    [refreshGameData, showToast]
+    [refreshGameData, showToast, user],
   );
 
   const handleCompleteStory = async (storyId: string) => {
@@ -509,14 +555,14 @@ export const App: React.FC = () => {
 
       if (res.firstClear) {
         showToast(
-          `Chapter cleared! +${res.rewardCoins}G, +${res.rewardExp} EXP`
+          `Chapter cleared! +${res.rewardCoins}G, +${res.rewardExp} EXP`,
         );
       } else {
         showToast("Chapter already cleared.");
       }
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to complete story"
+        err instanceof Error ? err.message : "Failed to complete story",
       );
     }
   };
@@ -538,9 +584,7 @@ export const App: React.FC = () => {
       await refreshGameData();
       showToast(`Updated "${updated.name}".`);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Admin update failed"
-      );
+      showToast(err instanceof Error ? err.message : "Admin update failed");
     }
   };
 
@@ -550,9 +594,7 @@ export const App: React.FC = () => {
       await refreshGameData();
       showToast("Removed card from catalog.");
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Admin delete failed"
-      );
+      showToast(err instanceof Error ? err.message : "Admin delete failed");
     }
   };
 
@@ -572,35 +614,52 @@ export const App: React.FC = () => {
   const isAdmin = user.role === "admin";
 
   // Resolve the selected avatar from the same data used by CollectionScreen.
-  const currentAvatar = avatars.find(
-    (avatar) => avatar.id === user.avatarId
-  );
+  const currentAvatar = avatars.find((avatar) => avatar.id === user.avatarId);
 
   return (
     <div
       style={{ background: "var(--bg-app)" }}
-      className="relative h-screen w-screen flex flex-col overflow-hidden text-white"
+      className="relative h-screen w-screen flex flex-col overflow-hidden text-[var(--text-primary)]"
     >
       <audio
         ref={gameMusicRef}
-        src={gameMusicUrl || undefined}
+        src={gameMusicEnabled ? gameMusicUrl : undefined}
         loop
         preload="auto"
       />
 
-      <TopHudBar
-        activeScreen={screen}
-        onNavigate={(next) => {
-          setStoryBattleCtx(null);
-          if (next !== "battle") setSeasonBattleCtx(null);
-          navigateTo(next);
-        }}
-        player={user}
-        onNotify={() => setShowInbox(true)}
-        unreadCount={inboxUnreadCount}
-        onSettings={() => setShowSettings(true)}
-        onLogout={handleLogout}
-      />
+      {screen !== "gang" ? (
+        <TopHudBar
+          activeScreen={screen}
+          onNavigate={(next) => {
+            setStoryBattleCtx(null);
+            if (next !== "battle") setSeasonBattleCtx(null);
+            navigateTo(next);
+          }}
+          player={user}
+          avatarUrl={currentAvatar?.imageUrl}
+          isAdmin={isAdmin}
+          onNotify={() => setShowInbox(true)}
+          unreadCount={inboxUnreadCount}
+          colorMode={colorMode}
+          onToggleColorMode={toggleColorMode}
+          onEnergyClick={() => navigateTo("shop")}
+          onSettings={() => setShowSettings(true)}
+          onLogout={handleLogout}
+        />
+      ) : null}
+
+      {levelUp && (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/85 p-5 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="level-up-title">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--accent)]/50 bg-[var(--bg-surface)] p-8 text-center text-[var(--text-primary)] shadow-2xl">
+            <div className="text-xs font-black uppercase tracking-[0.3em] text-[var(--accent)]">Account progression</div>
+            <h2 id="level-up-title" className="mt-4 text-4xl font-black">LEVEL UP</h2>
+            <div className="my-7 flex items-center justify-center gap-5"><span className="text-3xl font-bold text-[var(--text-muted)]">{levelUp.from}</span><span className="text-2xl text-[var(--accent)]">→</span><span className="text-6xl font-black text-[var(--accent)]">{levelUp.to}</span></div>
+            <p className="text-sm text-[var(--text-secondary)]">Your account has reached a new level. New progression content may now be available.</p>
+            <button onClick={() => setLevelUp(null)} className="mt-7 w-full rounded-lg bg-[var(--accent)] px-5 py-3 text-sm font-black text-[var(--accent-fg)]">Continue</button>
+          </div>
+        </div>
+      )}
 
       {showInbox && (
         <InboxModal
@@ -628,8 +687,24 @@ export const App: React.FC = () => {
         />
       )}
 
+      {showEnergyModal && (
+        <EnergyModal
+          user={user}
+          onUserUpdated={(nextUser, message) => {
+            setUser(nextUser);
+            if (message) showToast(message);
+          }}
+          onClose={() => setShowEnergyModal(false)}
+        />
+      )}
+
       {showSettings && (
         <SettingsModal
+          colorMode={colorMode}
+          onChangeColorMode={(mode) => {
+            applyColorMode(mode);
+            setColorMode(mode);
+          }}
           currentThemeId={themeId}
           onSelectTheme={(preset) => {
             applyThemePreset(preset.id);
@@ -705,14 +780,30 @@ export const App: React.FC = () => {
           ownedIds={ownedIds}
           rewards={[]}
           events={CLUB_EVENTS}
-          leaderboard={[]}
+          leaderboard={leaderboard}
           isAdmin={isAdmin}
           onClaimReward={() => {}}
           onUserUpdated={handleUserUpdatedFromBattle}
           onNavigate={navigateTo}
           playerName={user.username}
           level={user.level}
+          userCoins={user.coins}
+          userXpPct={user.xpPct}
+          userShards={user.shards ?? 0}
+          packPityCounter={user.packPityCounter ?? 0}
+          userEnergy={user.energy ?? 100}
+          userMaxEnergy={user.maxEnergy ?? 100}
+          onEnergyClick={() => setShowEnergyModal(true)}
           lobbyAvatarUrl={currentAvatar?.imageUrl}
+        />
+      ) : screen === "profile" ? (
+        <ProfileScreen
+          player={user}
+          avatarUrl={currentAvatar?.imageUrl}
+          ownedCount={ownedCards.length}
+          catalogueCount={cards.length}
+          onOpenCollection={() => navigateTo("collection")}
+          onBack={() => navigateTo("dashboard")}
         />
       ) : screen === "shop" ? (
         <ShopScreen
@@ -720,6 +811,9 @@ export const App: React.FC = () => {
           performers={cards}
           ownedIds={ownedIds}
           coins={user.coins}
+          shards={user.shards ?? 0}
+          packPityCounter={user.packPityCounter ?? 0}
+          wishlistCardIds={user.wishlistCardIds ?? []}
           transactions={transactions}
           onBuyCard={handleBuyCard}
           onSellCard={handleSellCard}
@@ -733,18 +827,25 @@ export const App: React.FC = () => {
           ownedCards={ownedCards}
           fullCatalog={cards}
           bots={bots}
-          initialBotId={
-            seasonBattleCtx?.botId ?? storyBattleCtx?.botId ?? null
-          }
+          playerCoins={user.coins}
+          playerLevel={user.level}
+          playerXpPct={user.xpPct}
+          playerShards={user.shards ?? 0}
+          initialBotId={seasonBattleCtx?.botId ?? storyBattleCtx?.botId ?? null}
           initialStoryId={storyBattleCtx?.storyId ?? null}
           initialSeasonId={seasonBattleCtx?.seasonId ?? null}
-          initialSeasonEncounterId={
-            seasonBattleCtx?.encounterId ?? null
-          }
+          initialSeasonEncounterId={seasonBattleCtx?.encounterId ?? null}
           onSeasonBattleStarted={() => setSeasonBattleCtx(null)}
           onUserUpdated={handleUserUpdatedFromBattle}
           onStoryCleared={handleCompleteStory}
           onGoToShop={() => navigateTo("shop")}
+        />
+      ) : screen === "gang" ? (
+        <GangModeScreen
+          key="gang"
+          onBack={() => navigateTo("dashboard")}
+          onUserUpdated={handleUserUpdatedFromBattle}
+          onToast={showToast}
         />
       ) : screen === "season" ? (
         <SeasonScreen
@@ -753,7 +854,7 @@ export const App: React.FC = () => {
           onToast={showToast}
           onStartEncounter={(
             season: SeasonData,
-            encounter: SeasonEncounter
+            encounter: SeasonEncounter,
           ) => {
             setStoryBattleCtx(null);
             setSeasonBattleCtx({
@@ -788,9 +889,7 @@ export const App: React.FC = () => {
           onUpdateCard={handleUpdateCard}
           onDeleteCard={handleDeleteCard}
           onToggleOwned={() =>
-            showToast(
-              "Card ownership is managed via Market purchases."
-            )
+            showToast("Card ownership is managed via Market purchases.")
           }
           onResetDefaults={() => void refreshGameData()}
           onRefreshData={refreshGameData}
@@ -803,19 +902,31 @@ export const App: React.FC = () => {
           ownedIds={ownedIds}
           rewards={[]}
           events={CLUB_EVENTS}
-          leaderboard={[]}
+          leaderboard={leaderboard}
           isAdmin={false}
           onClaimReward={() => {}}
           onUserUpdated={handleUserUpdatedFromBattle}
           onNavigate={navigateTo}
           playerName={user.username}
           level={user.level}
+          userCoins={user.coins}
+          userXpPct={user.xpPct}
+          userShards={user.shards ?? 0}
+          packPityCounter={user.packPityCounter ?? 0}
+          userEnergy={user.energy ?? 100}
+          userMaxEnergy={user.maxEnergy ?? 100}
+          onEnergyClick={() => setShowEnergyModal(true)}
           lobbyAvatarUrl={currentAvatar?.imageUrl}
         />
       ) : (
         <CollectionScreen
           key="collection"
           ownedCards={ownedCards}
+          allCatalogCards={cards}
+          wishlistCardIds={user.wishlistCardIds ?? []}
+          userShards={user.shards ?? 0}
+          onUserUpdated={handleUserUpdatedFromBattle}
+          onRefreshData={refreshGameData}
           bots={bots}
           isAdmin={isAdmin}
           onNavigate={navigateTo}
@@ -845,8 +956,8 @@ export const App: React.FC = () => {
           }}
         />
       )}
-
-      {!offlineSession && (
+{/**
+      {!offlineSession && screen !== "gang" && screen !== "dashboard" && (
         <BottomNav
           activeScreen={screen}
           isAdmin={isAdmin}
@@ -857,6 +968,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      */}
     </div>
   );
 };

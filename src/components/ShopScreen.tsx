@@ -10,6 +10,7 @@ import {
   Sparkles,
   User,
   X,
+  Zap,
 } from "lucide-react";
 import { Performer, Rarity, TransactionItem, UserProfile } from "../types/game";
 import { api, AvatarItem, PackItem } from "../api/client";
@@ -21,6 +22,9 @@ interface ShopScreenProps {
   performers: Performer[];
   ownedIds: string[];
   coins: number;
+  shards?: number;
+  packPityCounter?: number;
+  wishlistCardIds?: string[];
   transactions: TransactionItem[];
   onBuyCard: (card: Performer) => void;
   onSellCard: (card: Performer) => void;
@@ -29,7 +33,7 @@ interface ShopScreenProps {
   onToast?: (message: string) => void;
 }
 
-type ShopTab = "buy" | "sell" | "packs" | "avatars";
+type ShopTab = "buy" | "sell" | "packs" | "avatars" | "energy";
 type SortOption = "ovr-desc" | "price-asc" | "price-desc";
 
 /* ───────────── Shared style tokens (matches Dashboard & Profile) ───────────── */
@@ -93,6 +97,9 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
   performers,
   ownedIds,
   coins,
+  shards = 0,
+  packPityCounter = 0,
+  wishlistCardIds = [],
   transactions,
   onBuyCard,
   onSellCard,
@@ -123,6 +130,37 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
   const [packInventory, setPackInventory] = useState<PackItem[]>([]);
   const [packBusy, setPackBusy] = useState<string | null>(null);
   const [revealedCards, setRevealedCards] = useState<Performer[] | null>(null);
+  const [revealedPulls, setRevealedPulls] = useState<
+    { card: Performer; isNew: boolean; shardsGained: number }[] | null
+  >(null);
+  const [revealCount, setRevealCount] = useState(1);
+  const [energyBundles, setEnergyBundles] = useState<
+    { id: string; energy: number; goldCost: number; enabled: boolean }[]
+  >([]);
+  const [energyInfo, setEnergyInfo] = useState<{
+    energy: number;
+    maxEnergy: number;
+    nextRegenInSeconds: number;
+  } | null>(null);
+  const [buyingEnergyId, setBuyingEnergyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void api.progression
+      .getSummary()
+      .then((res) => {
+        setEnergyBundles(res.energyBundles);
+        setEnergyInfo({
+          energy: res.user.energy ?? 100,
+          maxEnergy: res.user.maxEnergy ?? 100,
+          nextRegenInSeconds: res.user.nextRegenInSeconds ?? 0,
+        });
+      })
+      .catch(() => {});
+  }, []);
+  const [packRevealMeta, setPackRevealMeta] = useState<{
+    totalShardsGained: number;
+    pityTriggered: boolean;
+  }>({ totalShardsGained: 0, pityTriggered: false });
   const [avatarCatalog, setAvatarCatalog] = useState<AvatarItem[]>([]);
   const [ownedAvatarIds, setOwnedAvatarIds] = useState<string[]>([]);
 
@@ -166,10 +204,28 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
     setPackBusy(pack.id);
     try {
       const result = await api.marketplace.openPack(pack.id);
+      if (result.user) onUserUpdated?.(result.user);
       setRevealedCards(result.cards);
+      setRevealedPulls(
+        result.pulls ??
+          result.cards.map((card) => ({
+            card,
+            isNew: true,
+            shardsGained: 0,
+          }))
+      );
+      setRevealCount(1);
+      setPackRevealMeta({
+        totalShardsGained: result.totalShardsGained ?? 0,
+        pityTriggered: Boolean(result.pityTriggered),
+      });
       await refreshPacks();
       await onRefreshData?.();
-      onToast?.(`${pack.name} opened. Four cards added to your collection.`);
+      onToast?.(
+        result.totalShardsGained
+          ? `${pack.name} opened! +${result.totalShardsGained} Shards from duplicates.`
+          : `${pack.name} opened. Four cards added to your collection.`
+      );
     } catch (err) {
       onToast?.(err instanceof Error ? err.message : "Could not open pack");
     } finally {
@@ -340,6 +396,11 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
         avatarCatalog.length > 0
           ? `${ownedAvatarIds.length}/${avatarCatalog.length}`
           : undefined,
+    },
+    {
+      id: "energy",
+      label: "Energy",
+      badge: energyInfo ? `${energyInfo.energy}/${energyInfo.maxEnergy}` : undefined,
     },
   ];
 
@@ -602,8 +663,13 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                     return (
                       <div
                         key={card.id}
-                        className="flex flex-col border border-[#252830] bg-[#101216] p-2 gap-2 hover:border-[#373c48] transition-colors"
+                        className="relative flex flex-col border border-[#252830] bg-[#101216] p-2 gap-2 hover:border-[#373c48] transition-colors"
                       >
+                        {wishlistCardIds.includes(card.id) && !isOwned && (
+                          <span className="absolute right-3 top-3 z-20 bg-rose-600/95 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">
+                            ♥ Wishlisted
+                          </span>
+                        )}
                         <GameCard
                           card={card}
                           selected={isSelected}
@@ -684,15 +750,23 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                     Card Packs
                   </h2>
                   <p className="mt-0.5 text-xs text-[#8e95a2]">
-                    4 cards per pack — 3 cards one tier below and 1 guaranteed pack-tier card.
+                    4 cards per pack (75% lower tier, 25% guaranteed tier). Duplicates convert to Upgrade Shards.
                   </p>
                 </div>
-                <span className="border border-[#252830] bg-[#101216] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#9ca3af] tabular-nums">
-                  Unopened:{" "}
-                  <strong className="text-[var(--accent)] ml-1">
-                    {unopenedPackCount}
-                  </strong>
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="border border-fuchsia-500/35 bg-fuchsia-500/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.14em] text-fuchsia-200 tabular-nums">
+                    Epic Pity: {Math.max(1, 7 - packPityCounter)} pack{7 - packPityCounter === 1 ? "" : "s"} left
+                  </span>
+                  <span className="border border-[#252830] bg-[#101216] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.14em] text-zinc-300 tabular-nums">
+                    Shards: <strong className="text-fuchsia-300 ml-1">{shards}</strong>
+                  </span>
+                  <span className="border border-[#252830] bg-[#101216] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#9ca3af] tabular-nums">
+                    Unopened:{" "}
+                    <strong className="text-[var(--accent)] ml-1">
+                      {unopenedPackCount}
+                    </strong>
+                  </span>
+                </div>
               </div>
 
               {packCatalog.length === 0 ? (
@@ -895,14 +969,114 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
               )}
             </div>
           )}
+
+          {/* ── TAB 5: ACCOUNT ENERGY ── */}
+          {activeTab === "energy" && (
+            <div className="p-3.5 sm:p-5 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#252830] pb-3">
+                <div>
+                  <h2 className="font-display text-base sm:text-lg font-black italic uppercase tracking-tight">
+                    Account Energy
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#8e95a2]">
+                    Regenerates +1 Energy every 5 minutes (even offline). Purchase bundles with Gold without resetting your regen timer.
+                  </p>
+                </div>
+                {energyInfo && (
+                  <span className="border border-[#252830] bg-[#101216] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#9ca3af] tabular-nums">
+                    Energy:{" "}
+                    <strong className="text-amber-400 ml-1">
+                      {energyInfo.energy}/{energyInfo.maxEnergy}
+                    </strong>
+                    {energyInfo.energy < energyInfo.maxEnergy && (
+                      <span className="ml-2 text-[#8e95a2]">
+                        (+1 in {Math.floor(energyInfo.nextRegenInSeconds / 60)}m{" "}
+                        {energyInfo.nextRegenInSeconds % 60}s)
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                {energyBundles.map((b) => {
+                  const currentEnergy = energyInfo?.energy ?? 100;
+                  const maxEnergy = energyInfo?.maxEnergy ?? 100;
+                  const exceedsCap = currentEnergy + b.energy > maxEnergy;
+                  const cantAfford = coins < b.goldCost;
+                  const busy = buyingEnergyId === b.id;
+
+                  return (
+                    <div
+                      key={b.id}
+                      className={`border border-[#252830] bg-[#101216] p-4 flex flex-col justify-between gap-4 ${CUT_SM}`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 text-lg font-black text-amber-400 tabular-nums">
+                          <Zap className="w-5 h-5" /> +{b.energy} Energy
+                        </span>
+                        <span className="text-xs font-bold text-[#9ca3af] tabular-nums">
+                          {b.goldCost.toLocaleString()}G
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={exceedsCap || cantAfford || busy}
+                        onClick={async () => {
+                          setBuyingEnergyId(b.id);
+                          try {
+                            const res = await api.progression.buyEnergy(
+                              b.id,
+                              `mkt-ebuy-${b.id}-${Date.now()}`
+                            );
+                            setEnergyInfo({
+                              energy: res.user.energy ?? currentEnergy + b.energy,
+                              maxEnergy: res.user.maxEnergy ?? maxEnergy,
+                              nextRegenInSeconds: res.user.nextRegenInSeconds ?? 0,
+                            });
+                            onUserUpdated?.(res.user);
+                            onToast?.(
+                              `Purchased +${res.purchasedEnergy} Energy for ${res.goldSpent}G!`
+                            );
+                          } catch (err) {
+                            onToast?.(
+                              err instanceof Error ? err.message : "Purchase failed"
+                            );
+                          } finally {
+                            setBuyingEnergyId(null);
+                          }
+                        }}
+                        className={`h-9 w-full text-xs font-black italic uppercase tracking-wider transition ${CTA_CUT} ${FOCUS} ${
+                          exceedsCap || cantAfford
+                            ? "bg-[#1b1e26] text-zinc-500 cursor-not-allowed"
+                            : "bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] cursor-pointer"
+                        }`}
+                      >
+                        {busy
+                          ? "Buying..."
+                          : exceedsCap
+                          ? "Exceeds Max Cap"
+                          : cantAfford
+                          ? "Low Gold"
+                          : `Buy for ${b.goldCost.toLocaleString()}G`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       </div>
 
-      {/* ── Pack Reveal Modal ── */}
+      {/* ── Pack Reveal Modal (Card-by-Card + Shards + Pity) ── */}
       {revealedCards && (
         <div
           className="fixed inset-0 z-[85] grid place-items-center bg-black/85 p-4 backdrop-blur-sm"
-          onClick={() => setRevealedCards(null)}
+          onClick={() => {
+            setRevealedCards(null);
+            setRevealedPulls(null);
+          }}
         >
           <div
             role="dialog"
@@ -911,52 +1085,111 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
             onClick={(e) => e.stopPropagation()}
             className={`anim-enter-bottom w-full max-w-3xl border border-[#252830] bg-[#14161d] p-5 shadow-2xl ${CUT}`}
           >
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-[#252830] pb-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#252830] pb-3">
               <div>
                 <div className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--accent)]">
                   Pack Opened
+                  {packRevealMeta.pityTriggered
+                    ? " · PITY TRIGGERED (GUARANTEED EPIC!)"
+                    : ""}
                 </div>
                 <h3 className="mt-0.5 font-display text-xl font-black italic uppercase">
-                  Your Four Cards
+                  Card Reveal ({Math.min(revealCount, revealedCards.length)} / {revealedCards.length})
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setRevealedCards(null)}
-                className={`h-9 px-4 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
-              >
-                Collect All
-              </button>
+              <div className="flex items-center gap-2">
+                {revealCount < revealedCards.length ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setRevealCount((c) => Math.min(revealedCards.length, c + 1))}
+                      className={`h-9 px-4 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
+                    >
+                      Reveal Next
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevealCount(revealedCards.length)}
+                      className={`h-9 px-4 border border-[#252830] bg-[#101216] text-zinc-200 text-xs font-black uppercase tracking-wider cursor-pointer hover:border-white/30 ${CTA_CUT} ${FOCUS}`}
+                    >
+                      Reveal All
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRevealedCards(null);
+                      setRevealedPulls(null);
+                    }}
+                    className={`h-9 px-4 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
+                  >
+                    Collect All
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {revealedCards.map((card, index) => (
-                <div
-                  key={`${card.id}-${index}`}
-                  className={`overflow-hidden border border-[#252830] bg-[#101216] ${CUT_SM}`}
-                >
-                  <div className="aspect-[3/4] bg-[#15191f] overflow-hidden">
-                    <img
-                      src={card.portraitUrl}
-                      alt={card.name}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover object-top"
-                    />
-                  </div>
-                  <div className="p-2.5 border-t border-[#252830]">
-                    <div className="truncate font-display text-sm font-black italic uppercase">
-                      {card.name}
+              {(revealedPulls ?? revealedCards.map((card) => ({ card, isNew: true, shardsGained: 0 }))).map(
+                (pull, index) => {
+                  const isRevealed = index < revealCount;
+                  const { card, isNew, shardsGained } = pull;
+                  if (!isRevealed) {
+                    return (
+                      <button
+                        key={`hidden-${card.id}-${index}`}
+                        type="button"
+                        onClick={() => setRevealCount((c) => Math.max(c, index + 1))}
+                        className={`aspect-[3/4] border border-[#2f3340] bg-[#101216] flex flex-col items-center justify-center gap-2 hover:border-[var(--accent)] transition cursor-pointer ${CUT_SM}`}
+                      >
+                        <span className="text-2xl font-black text-[var(--accent)]">?</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                          Tap to Reveal
+                        </span>
+                      </button>
+                    );
+                  }
+                  return (
+                    <div
+                      key={`${card.id}-${index}`}
+                      className={`anim-enter-bottom overflow-hidden border border-[#252830] bg-[#101216] relative ${CUT_SM}`}
+                    >
+                      <span
+                        className={`absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                          isNew
+                            ? "bg-emerald-500 text-black"
+                            : "bg-fuchsia-500 text-white"
+                        }`}
+                      >
+                        {isNew ? "NEW" : `DUPE +${shardsGained} SHARDS`}
+                      </span>
+                      <div className="aspect-[3/4] bg-[#15191f] overflow-hidden">
+                        <img
+                          src={card.portraitUrl}
+                          alt={card.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover object-top"
+                        />
+                      </div>
+                      <div className="p-2.5 border-t border-[#252830]">
+                        <div className="truncate font-display text-sm font-black italic uppercase">
+                          {card.name}
+                        </div>
+                        <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] tabular-nums">
+                          {card.rarity} · OVR {card.overall}
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] tabular-nums">
-                      {card.rarity} · OVR {card.overall}
-                    </div>
-                  </div>
-                </div>
-              ))}
+                  );
+                }
+              )}
             </div>
 
             <p className="mt-4 text-center text-[10px] font-bold uppercase tracking-[0.16em] text-[#8e95a2]">
-              All four cards have been added to your collection
+              {packRevealMeta.totalShardsGained > 0
+                ? `Duplicates converted into +${packRevealMeta.totalShardsGained} Upgrade Shards!`
+                : "New cards added to your collection"}
             </p>
           </div>
         </div>

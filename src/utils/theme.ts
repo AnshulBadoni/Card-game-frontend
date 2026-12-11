@@ -50,7 +50,58 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
 ];
 
+export type ColorMode = "dark" | "light";
+
 const THEME_KEY = "acc_ui_theme_v1";
+const COLOR_MODE_KEY = "acc_color_mode_v1";
+
+export function loadSavedColorMode(): ColorMode {
+  try {
+    return localStorage.getItem(COLOR_MODE_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+export function applyColorMode(mode: ColorMode): ColorMode {
+  const root = document.documentElement;
+  const isLight = mode === "light";
+  root.classList.toggle("light-mode", isLight);
+  root.setAttribute("data-theme", mode);
+
+  if (isLight) {
+    root.style.setProperty("--bg-app", "#f3f5fa");
+    root.style.setProperty("--bg-canvas", "#f3f5fa");
+    root.style.setProperty("--bg-surface", "#ffffff");
+    root.style.setProperty("--bg-elevated", "#f8fafc");
+    root.style.setProperty("--bg-hover", "#e2e8f0");
+    root.style.setProperty("--border-subtle", "#cbd5e1");
+    root.style.setProperty("--border-strong", "#94a3b8");
+    root.style.setProperty("--text-primary", "#0f172a");
+    root.style.setProperty("--text-secondary", "#475569");
+    root.style.setProperty("--text-muted", "#64748b");
+  } else {
+    const savedPreset =
+      THEME_PRESETS.find((t) => t.id === loadSavedThemeId()) ?? THEME_PRESETS[0];
+    root.style.setProperty("--bg-app", savedPreset.bg);
+    root.style.setProperty("--bg-canvas", "#0b0c0e");
+    root.style.setProperty("--bg-surface", "#15171c");
+    root.style.setProperty("--bg-elevated", "#1c1f26");
+    root.style.setProperty("--bg-hover", "#242832");
+    root.style.setProperty("--border-subtle", "#252830");
+    root.style.setProperty("--border-strong", "#353945");
+    root.style.setProperty("--text-primary", "#ffffff");
+    root.style.setProperty("--text-secondary", "#9ca3af");
+    root.style.setProperty("--text-muted", "#6b7280");
+  }
+
+  try {
+    localStorage.setItem(COLOR_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+  return mode;
+}
 
 export function loadSavedThemeId(): string {
   try {
@@ -64,7 +115,9 @@ export function applyThemePreset(id: string): ThemePreset {
   const preset =
     THEME_PRESETS.find((t) => t.id === id) ?? THEME_PRESETS[0];
   const root = document.documentElement;
-  root.style.setProperty("--bg-app", preset.bg);
+  if (loadSavedColorMode() === "dark") {
+    root.style.setProperty("--bg-app", preset.bg);
+  }
   root.style.setProperty("--accent", preset.accent);
   root.style.setProperty("--accent-hover", preset.accentHover);
   root.style.setProperty("--accent-fg", preset.accentFg);

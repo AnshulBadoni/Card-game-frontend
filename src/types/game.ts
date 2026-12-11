@@ -41,6 +41,11 @@ export interface Performer {
   cardType?: CardType;
   classification?: CardClassification;
   overall: number;
+  stars?: number;
+  cardLevel?: number;
+  maxCardLevel?: number;
+  nextUpgradeCost?: number | null;
+  unlockedSceneIds?: string[];
   hp?: number;
   hearts: number;
   maxHearts: number;
@@ -63,7 +68,16 @@ export interface UserProfile {
   exp: number;
   level: number;
   xpPct: number;
+  energy?: number;
+  maxEnergy?: number;
+  nextRegenInSeconds?: number;
   gems: number;
+  shards?: number;
+  packPityCounter?: number;
+  dailyStreak?: number;
+  lastDailyClaimDate?: string;
+  streakFreezeUsedDate?: string;
+  wishlistCardIds?: string[];
   stats: {
     wins: number;
     losses: number;
@@ -96,7 +110,7 @@ export interface BotOpponent {
   name: string;
   title: string;
   avatarUrl: string;
-  difficulty: "rookie" | "pro" | "boss";
+  difficulty: string;
   personality: string;
   preferredAttribute: keyof PerformerAttributes;
   deckCardIds: string[];
@@ -119,10 +133,17 @@ export interface StoryChoice {
 
 export interface StoryNode {
   id: string;
+  type?: "dialogue" | "battle" | "end";
   speaker: string;
   mood: string;
   text: string;
   sceneImageUrl?: string;
+  speakerImageUrl?: string;
+  speakerPosition?: "left" | "center" | "right";
+  entranceAnimation?: "fade" | "slide-left" | "slide-right" | "none";
+  autoNextNodeId?: string;
+  battleBotId?: string;
+  battleBot?: BotOpponent | null;
   choices: StoryChoice[];
 }
 
@@ -186,14 +207,20 @@ export interface ClubEvent {
 
 export interface LeaderboardEntry {
   rank: number;
+  id?: string;
   player: string;
+  level?: number;
+  wins?: number;
+  losses?: number;
+  battlesPlayed?: number;
+  avatarUrl?: string;
   rating: number;
   isSelf?: boolean;
 }
 
 export interface TransactionItem {
   id: string;
-  type: "buy" | "sell" | "battle_reward" | "story_reward" | "initial_grant" | "season_reward" | "daily_contract_reward" | "daily_bonus_reward" | "pack_buy" | "avatar_buy";
+  type: "buy" | "sell" | "battle_reward" | "story_reward" | "initial_grant" | "season_reward" | "street_siege_reward" | "gang_reward" | "level_reward" | "energy_buy" | "energy_spend" | "card_upgrade" | "daily_contract_reward" | "daily_bonus_reward" | "pack_buy" | "avatar_buy";
   cardName: string;
   description?: string;
   amount: number;
@@ -205,7 +232,9 @@ export type ActiveScreen =
   | "dashboard"
   | "shop"
   | "collection"
+  | "profile"
   | "battle"
+  | "gang"
   | "stories"
   | "season"
   | "admin";

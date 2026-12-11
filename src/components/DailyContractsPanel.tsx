@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2,
-  ChevronRight,
+  Check,
+  CheckSquare,
   Clock,
   Gift,
   History,
-  Lock,
   RefreshCw,
-  Sparkles,
-  Target,
   X,
 } from "lucide-react";
 import {
@@ -21,43 +18,6 @@ import { UserProfile } from "../types/game";
 interface DailyContractsPanelProps {
   onUserUpdated?: (user: UserProfile, toastMsg?: string) => void;
 }
-
-// Same cuts as the dashboard
-const CUT =
-  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_16px),calc(100%_-_16px)_100%,0_100%)]";
-const CUT_SM =
-  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_10px),calc(100%_-_10px)_100%,0_100%)]";
-const CUT_BADGE =
-  "[clip-path:polygon(0_0,100%_0,100%_100%,8px_100%,0_calc(100%_-_8px))]";
-
-// Identical coin to the dashboard
-const Coin: React.FC = () => (
-  <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[9px] font-extrabold flex items-center justify-center ring-1 ring-black/30 shrink-0">
-    G
-  </span>
-);
-
-// Monochrome escalation — gray → white → accent. No foreign hues.
-const DIFFICULTY_STYLES: Record<
-  "easy" | "medium" | "hard",
-  { tag: string; dot: string; label: string }
-> = {
-  easy: {
-    tag: "border-[#252830] bg-black/30 text-[#8e95a2]",
-    dot: "bg-[#4a5060]",
-    label: "Easy",
-  },
-  medium: {
-    tag: "border-[#3a404d] bg-black/30 text-white/80",
-    dot: "bg-white/70",
-    label: "Medium",
-  },
-  hard: {
-    tag: "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]",
-    dot: "bg-[var(--accent)]",
-    label: "Hard",
-  },
-};
 
 function formatCountdown(nextResetAt: string): string {
   const diffMs = Math.max(0, new Date(nextResetAt).getTime() - Date.now());
@@ -181,92 +141,57 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
   return (
     <section
       aria-label="Daily Contracts"
-      style={{ animationDelay: "150ms" }}
-      className={`anim-enter-bottom relative overflow-hidden border border-[#252830] bg-[#15171c] p-4 sm:p-5 flex flex-col gap-4 ${CUT}`}
+      className="flex-1 rounded-xl border border-white/10 bg-[#13151c]/95 p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
     >
-      {/* Faint watermark, Events-tile style */}
-      <Target className="pointer-events-none absolute -top-8 -right-6 w-36 h-36 text-white opacity-[0.04] rotate-12" />
-
-      {/* ── Header: micro-label + display headline, same as the bento tiles ── */}
-      <header className="relative z-10 flex items-center justify-between gap-3 border-b border-[#252830] pb-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <span
-            className={`w-10 h-10 border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center shrink-0 ${CUT_BADGE}`}
-          >
-            <Target className="w-4 h-4" />
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <CheckSquare className="w-4 h-4 text-zinc-300 shrink-0" />
+          <h2 className="text-base font-black italic uppercase tracking-wide text-white truncate">
+            Daily Contracts
+          </h2>
+          <span className="text-xs font-semibold text-zinc-400 tabular-nums shrink-0">
+            {completedCount} / {totalCount}
           </span>
-          <div className="min-w-0">
-            <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
-              Missions
-            </div>
-            <h2 className="font-display text-xl sm:text-2xl font-black italic uppercase tracking-tight text-white leading-none truncate">
-              Daily Contracts
-            </h2>
-          </div>
-          {assignment && (
-            <span className="bg-[#0b0c0e] text-[var(--accent)] text-[11px] font-black px-2 py-1 rounded tabular-nums leading-none shrink-0">
-              {completedCount}/{totalCount}
-            </span>
-          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Hero countdown chip, 1:1 */}
-          <span className="inline-flex items-center gap-1.5 bg-black/40 backdrop-blur-sm border border-white/15 rounded px-2 py-1 text-[10px] font-bold tracking-wider text-white/90 uppercase tabular-nums">
-            <Clock className="w-3 h-3 text-[var(--accent)]" />
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="hidden sm:inline-flex items-center gap-1 bg-black/40 border border-white/10 rounded px-2 py-1 text-[10px] font-bold text-zinc-300 tabular-nums">
+            <Clock className="w-3 h-3 text-amber-400" />
             {countdown}
           </span>
-          {/* Extras-gear button, 1:1 */}
           <button
             type="button"
             onClick={() => void openHistory()}
             aria-label="View contract history"
-            title="History"
-            className="flex items-center gap-2 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] px-2.5 sm:px-3 py-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            title="Contract History"
+            className="w-7 h-7 rounded bg-white/[0.06] hover:bg-white/15 border border-white/10 flex items-center justify-center text-zinc-300 hover:text-white transition cursor-pointer"
           >
-            <History className="w-4 h-4" />
-            <span className="hidden md:inline text-xs font-bold uppercase tracking-wider">
-              History
-            </span>
+            <History className="w-3.5 h-3.5" />
           </button>
         </div>
-      </header>
+      </div>
 
-      {/* ── Skeleton — same shape as the real cards ── */}
+      {/* Loading */}
       {loading && (
-        <div className="relative z-10 flex flex-col gap-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[0, 1, 2].map((idx) => (
-              <div
-                key={idx}
-                className={`h-56 border border-[#252830] bg-[#101216] animate-pulse flex flex-col ${CUT}`}
-              >
-                <div className="p-4 flex flex-col gap-2.5 flex-1">
-                  <div className="flex items-center justify-between">
-                    <div className="h-4 w-14 bg-white/[0.06]" />
-                    <div className="h-4 w-12 bg-white/[0.06]" />
-                  </div>
-                  <div className="h-4 w-3/4 bg-white/[0.06]" />
-                  <div className="h-2.5 w-full bg-white/[0.05]" />
-                  <div className="h-2.5 w-2/3 bg-white/[0.05]" />
-                  <div className="mt-auto h-1 w-full bg-white/[0.06]" />
-                </div>
-                <div className="h-11 border-t border-[#252830] bg-white/[0.04]" />
-              </div>
-            ))}
-          </div>
-          <div className={`h-14 border border-[#252830] bg-[#101216] animate-pulse ${CUT_SM}`} />
+        <div className="flex flex-col gap-3 my-auto">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-9 rounded-lg bg-white/[0.04] animate-pulse"
+            />
+          ))}
         </div>
       )}
 
-      {/* ── Error ── */}
+      {/* Error */}
       {!loading && error && (
-        <div className="relative z-10 border border-red-500/40 bg-red-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs text-red-300">
-          <span className="min-w-0">{error}</span>
+        <div className="my-auto flex items-center justify-between gap-2 text-xs text-rose-400">
+          <span className="truncate">{error}</span>
           <button
             type="button"
             onClick={() => void loadContracts()}
-            className="h-8 px-3 border border-red-400/40 hover:border-red-300 bg-black/20 text-white font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-white bg-white/10 hover:bg-white/20 px-2.5 py-1 rounded-lg cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3 h-3" />
             Retry
@@ -274,194 +199,110 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
         </div>
       )}
 
-      {/* ── Contracts ── */}
+      {/* Contracts List */}
       {!loading && assignment && (
-        <>
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {assignment.contracts.map((contract) => {
-              const style = DIFFICULTY_STYLES[contract.difficulty];
-              const pct = Math.min(
-                100,
-                Math.round((contract.progress / contract.target) * 100)
-              );
-              const isClaiming = claimingId === contract.id;
+        <div className="flex flex-col gap-3.5 my-auto">
+          {assignment.contracts.map((contract) => {
+            const pct = Math.min(
+              100,
+              Math.round((contract.progress / contract.target) * 100)
+            );
+            const isClaiming = claimingId === contract.id;
 
-              return (
+            return (
+              <div key={contract.id} className="flex items-center gap-3 min-w-0">
+                {/* Checkbox */}
                 <div
-                  key={contract.id}
-                  className={`group relative overflow-hidden border border-[#252830] bg-[#101216] hover:border-[var(--accent)]/70 hover:-translate-y-1 transition-all duration-300 flex flex-col ${CUT}`}
+                  className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 ${
+                    contract.claimed
+                      ? "bg-white border-white text-black"
+                      : contract.completed
+                      ? "border-amber-400 bg-amber-400/15 text-amber-400"
+                      : "border-white/20 bg-white/[0.03]"
+                  }`}
                 >
-                  {/* Hover shine sweep, hero/market style */}
-                  <span className="pointer-events-none absolute inset-0 z-[5] -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/[0.05] to-transparent" />
+                  {(contract.claimed || contract.completed) && (
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  )}
+                </div>
 
-                  <div className="relative z-10 p-4 sm:p-5 flex flex-col gap-2 flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`border px-1.5 py-0.5 text-[9px] font-black tracking-[0.18em] uppercase ${style.tag}`}
-                      >
-                        {style.label}
-                      </span>
-                      <span className="flex items-center gap-1 text-sm font-bold text-white tabular-nums shrink-0">
-                        <Coin />
-                        {contract.reward.gold}
-                        <span className="ml-1 text-[10px] font-black text-[var(--accent)] hidden lg:inline">
-                          +{contract.reward.exp} EXP
-                        </span>
-                      </span>
-                    </div>
-
-                    <h3 className="font-display text-[15px] sm:text-base font-extrabold italic uppercase tracking-tight text-white leading-tight line-clamp-1">
+                {/* Title + Progress Bar */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-[13px] font-medium text-zinc-200 truncate">
                       {contract.title}
-                    </h3>
-                    <p className="text-[11px] sm:text-xs text-[#9ca3af] leading-relaxed line-clamp-2">
-                      {contract.description}
-                    </p>
-
-                    {/* mt-auto keeps progress + CTA aligned across cards */}
-                    <div className="mt-auto pt-2">
-                      <div className="flex items-center justify-between text-[9px] font-black tracking-[0.18em] uppercase mb-1.5">
-                        <span className="text-[#8e95a2]">Progress</span>
-                        <span className="text-white/80 tabular-nums tracking-normal text-[10px] font-bold">
-                          {contract.progress} / {contract.target}
-                        </span>
-                      </div>
-                      <div className="h-1 w-full bg-white/[0.08] overflow-hidden">
-                        <div
-                          className="h-full bg-[var(--accent)] transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
+                    </span>
+                    <span className="text-[10px] font-bold text-amber-400/90 tabular-nums shrink-0">
+                      +{contract.reward.gold}G
+                    </span>
                   </div>
+                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        contract.claimed ? "bg-zinc-500" : "bg-white"
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
 
-                  {/* ── Full-width action bar — the "Let's go!" signature ── */}
-                  {contract.claimed ? (
-                    <div className="relative z-10 h-11 px-4 bg-white/[0.04] border-t border-[#252830] flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-white/60">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-                        Claimed
-                      </span>
-                      <span className="flex items-center gap-1 text-[11px] font-bold text-white/50 tabular-nums">
-                        <Coin />
-                        {contract.reward.gold}
-                      </span>
-                    </div>
-                  ) : contract.completed ? (
+                {/* Right: Counter or Claim */}
+                <div className="shrink-0 text-right min-w-[48px]">
+                  {contract.completed && !contract.claimed ? (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleClaimContract(contract.id)}
-                      className="group/btn relative z-10 w-full h-11 px-4 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-sm flex items-center justify-between border-t border-black/10 transition cursor-pointer hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/40"
+                      className="bg-amber-400 hover:bg-amber-300 text-black px-2.5 py-1 rounded text-[11px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2.5">
-                        <span className="w-5 h-5 rounded-full bg-[#0b0c0e] text-[var(--accent)] text-xs flex items-center justify-center font-black">
-                          →
-                        </span>
-                        <span className="italic uppercase tracking-wide">
-                          {isClaiming ? "Claiming..." : "Claim Reward"}
-                        </span>
-                      </span>
-                      {isClaiming ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 stroke-[2.5] transition-transform group-hover/btn:translate-x-0.5" />
-                      )}
+                      {isClaiming ? "..." : "Claim"}
                     </button>
                   ) : (
-                    <div className="relative z-10 h-11 px-4 bg-black/25 border-t border-[#252830] flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
-                        In Progress
-                      </span>
-                      <span className="text-[10px] font-black tabular-nums text-[#8e95a2]">
-                        {pct}%
-                      </span>
-                    </div>
+                    <span className="text-xs font-semibold text-zinc-400 tabular-nums">
+                      {contract.progress} / {contract.target}
+                    </span>
                   )}
                 </div>
-              );
-            })}
-          </div>
-
-          {/* ── Completion bonus — segmented strip, action owns the right edge ── */}
-          <div
-            className={`relative z-10 flex flex-col sm:flex-row border border-[#252830] bg-[#101216] overflow-hidden ${CUT_SM}`}
-          >
-            <div className="flex-1 px-4 py-3.5 flex items-center gap-3 min-w-0">
-              <span
-                className={`w-9 h-9 border flex items-center justify-center shrink-0 ${CUT_BADGE} ${
-                  assignment.dailyBonus.claimed
-                    ? "border-[#252830] bg-white/[0.04] text-[var(--accent)]"
-                    : assignment.dailyBonus.unlocked
-                    ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--accent)]"
-                    : "border-[#252830] bg-black/25 text-[#8e95a2]"
-                }`}
-              >
-                {assignment.dailyBonus.claimed ? (
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                ) : assignment.dailyBonus.unlocked ? (
-                  <Sparkles className="w-3.5 h-3.5" />
-                ) : (
-                  <Lock className="w-3.5 h-3.5" />
-                )}
-              </span>
-
-              <div className="min-w-0">
-                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase flex items-center gap-2">
-                  Completion Bonus
-                  {assignment.dailyBonus.unlocked &&
-                    !assignment.dailyBonus.claimed && (
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--accent)] opacity-70" />
-                        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                      </span>
-                    )}
-                </div>
-                <div className="mt-1 flex items-center gap-2">
-                  <span className="flex items-center gap-1.5 text-sm font-bold text-white tabular-nums">
-                    <Coin />
-                    {assignment.dailyBonus.reward.gold}
-                  </span>
-                  <span className="text-xs font-black text-[var(--accent)] tabular-nums">
-                    +{assignment.dailyBonus.reward.exp} EXP
-                  </span>
-                </div>
-                <p className="text-[10px] text-[#8e95a2] mt-1 truncate">
-                  {assignment.dailyBonus.claimed
-                    ? "Claimed for today."
-                    : assignment.dailyBonus.unlocked
-                    ? `All ${totalCount} claimed — bonus ready.`
-                    : `Claim all ${totalCount} contracts to unlock.`}
-                </p>
               </div>
+            );
+          })}
+
+          {/* Completion Bonus Footer */}
+          <div className="pt-2.5 mt-1 border-t border-white/[0.08] flex items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                All {totalCount} Bonus:{" "}
+              </span>
+              <span className="font-bold text-amber-300 tabular-nums">
+                +{assignment.dailyBonus.reward.gold}G · +
+                {assignment.dailyBonus.reward.exp} EXP
+              </span>
             </div>
 
-            {/* Edge-to-edge action segment; the strip's cut slices this corner */}
             {assignment.dailyBonus.claimed ? (
-              <span className="sm:border-l border-t border-[#252830] bg-white/[0.04] px-5 py-3 sm:py-0 flex items-center justify-center gap-2 text-[11px] font-black uppercase tracking-[0.18em] text-white/60 shrink-0">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-                Done
+              <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider shrink-0">
+                Claimed
               </span>
             ) : assignment.dailyBonus.unlocked ? (
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleClaimBonus()}
-                className="sm:border-l border-t border-[#252830] sm:min-w-[9rem] px-5 py-3 sm:py-0 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-black italic uppercase tracking-wider text-sm flex items-center justify-center gap-2 transition cursor-pointer hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/40"
+                className="inline-flex items-center gap-1 bg-amber-400 hover:bg-amber-300 text-black px-3 py-1 rounded text-[11px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50 shrink-0"
               >
-                <Gift className="w-3.5 h-3.5" />
-                <span>{claimingBonus ? "Claiming..." : "Claim"}</span>
+                <Gift className="w-3 h-3" />
+                <span>{claimingBonus ? "..." : "Claim"}</span>
               </button>
             ) : (
-              <span className="sm:border-l border-t border-[#252830] bg-black/25 px-5 py-3 sm:py-0 flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-[#8e95a2] shrink-0">
-                <Lock className="w-3.5 h-3.5" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 shrink-0">
                 Locked
               </span>
             )}
           </div>
-        </>
+        </div>
       )}
 
-      {/* ── History modal ── */}
+      {/* History Modal */}
       {showHistory && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -471,25 +312,22 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Daily contracts history"
-            className="w-full max-w-lg max-h-[80vh] border border-[#252830] bg-[#14161d] shadow-2xl anim-enter-bottom flex flex-col overflow-hidden"
+            className="w-full max-w-lg max-h-[80vh] rounded-xl border border-white/10 bg-[#13151c] text-white shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#252830] shrink-0">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 shrink-0">
               <div>
-                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
-                  Record
+                <div className="text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
+                  Last 14 Days
                 </div>
-                <h3 className="font-display text-lg font-black italic uppercase tracking-tight text-white leading-tight">
+                <h3 className="text-lg font-black italic uppercase tracking-wide leading-tight">
                   Contract History
                 </h3>
-                <p className="text-[10px] font-black text-[#8e95a2] mt-0.5 uppercase tracking-[0.18em]">
-                  Last 14 Days
-                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowHistory(false)}
-                className="w-9 h-9 border border-[#252830] bg-[#101216] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
                 aria-label="Close history"
               >
                 <X className="w-4 h-4" />
@@ -498,13 +336,13 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
 
             <div className="min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-2.5">
               {historyLoading ? (
-                <div className="py-12 text-center text-[10px] font-black uppercase tracking-[0.2em] text-[#8e95a2] animate-pulse">
+                <div className="py-12 text-center text-xs font-bold uppercase tracking-widest text-zinc-400 animate-pulse">
                   Loading history...
                 </div>
               ) : history.length === 0 ? (
-                <div className="py-12 text-center border border-[#252830] bg-[#101216]">
-                  <History className="w-6 h-6 mx-auto text-[#3a404d] mb-2" />
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
+                <div className="py-12 text-center rounded-lg border border-white/10 bg-black/20">
+                  <History className="w-6 h-6 mx-auto text-zinc-600 mb-2" />
+                  <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">
                     No contract history yet
                   </p>
                 </div>
@@ -512,17 +350,17 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
                 history.map((day) => (
                   <div
                     key={day.date}
-                    className={`border border-[#252830] bg-[#101216] p-3.5 flex flex-col gap-2.5 ${CUT_SM}`}
+                    className="rounded-lg border border-white/10 bg-black/25 p-3.5 flex flex-col gap-2"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white tabular-nums tracking-wide">
+                    <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
+                      <span className="text-xs font-bold text-white tabular-nums">
                         {day.date}
                       </span>
                       <span
-                        className={`text-[10px] font-black uppercase tracking-[0.18em] tabular-nums ${
+                        className={`text-[10px] font-bold uppercase tracking-wider tabular-nums ${
                           day.dailyBonus.claimed
-                            ? "text-[var(--accent)]"
-                            : "text-[#8e95a2]"
+                            ? "text-amber-400"
+                            : "text-zinc-400"
                         }`}
                       >
                         {day.dailyBonus.claimed
@@ -532,38 +370,31 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      {day.contracts.map((c) => {
-                        const style = DIFFICULTY_STYLES[c.difficulty];
-                        return (
-                          <div
-                            key={c.id}
-                            className="flex items-center justify-between gap-2 text-[11px]"
-                          >
-                            <div className="min-w-0 flex items-center gap-2">
-                              <span className={`w-1.5 h-1.5 shrink-0 ${style.dot}`} />
-                              <span className="truncate text-[#9ca3af]">
-                                {c.title}
+                      {day.contracts.map((c) => ( 
+                        <div
+                          key={c.id}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="truncate text-zinc-300">
+                            {c.title}
+                          </span>
+                          <span className="shrink-0 tabular-nums">
+                            {c.claimed ? (
+                              <span className="text-amber-400 font-bold">
+                                +{c.reward.gold}G
                               </span>
-                            </div>
-                            <span className="shrink-0 tabular-nums">
-                              {c.claimed ? (
-                                <span className="inline-flex items-center gap-1 text-[var(--accent)] font-bold">
-                                  <Coin />
-                                  {c.reward.gold}
-                                </span>
-                              ) : c.completed ? (
-                                <span className="text-[9px] font-black uppercase tracking-[0.18em] text-[#8e95a2] border border-[#252830] px-1.5 py-0.5">
-                                  Completed
-                                </span>
-                              ) : (
-                                <span className="font-bold text-[#8e95a2]">
-                                  {c.progress}/{c.target}
-                                </span>
-                              )}
-                            </span>
-                          </div>
-                        );
-                      })}
+                            ) : c.completed ? (
+                              <span className="text-[10px] font-bold uppercase text-emerald-400">
+                                Completed
+                              </span>
+                            ) : (
+                              <span className="text-zinc-500 font-semibold">
+                                {c.progress}/{c.target}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ))

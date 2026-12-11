@@ -49,7 +49,7 @@ const ATTRIBUTES: BotOpponent["preferredAttribute"][] = [
   "nasty",
   "pop",
 ];
-const DIFFICULTIES: BotOpponent["difficulty"][] = ["rookie", "pro", "boss"];
+const DIFFICULTIES: BotOpponent["difficulty"][] = ["rookie", "amateur", "semi-pro", "professional", "expert", "master", "elite", "champion", "legendary", "boss"];
 const RARITIES: Rarity[] = ["Legendary", "Epic", "Rare", "Common"];
 
 const blank = (): Omit<BotOpponent, "id"> => ({
@@ -118,6 +118,9 @@ export const BotStudio: React.FC<Props> = ({
   const [deckQuery, setDeckQuery] = useState("");
   const [deckRarity, setDeckRarity] = useState<Rarity | "all">("all");
   const [saving, setSaving] = useState(false);
+  const [targetOvr, setTargetOvr] = useState(74);
+  const [generatorCount, setGeneratorCount] = useState(5);
+  const [generatingDeck, setGeneratingDeck] = useState(false);
 
   const botCount = useMemo(
     () => bots.filter((b) => (b.kind ?? "bot") !== "villain").length,
@@ -633,7 +636,7 @@ export const BotStudio: React.FC<Props> = ({
                 {/* Difficulty segmented buttons */}
                 <div>
                   <span className={LABEL}>Difficulty</span>
-                  <div className="mt-1 grid grid-cols-3 gap-1.5">
+                  <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
                     {DIFFICULTIES.map((d) => {
                       const active = draft.difficulty === d;
                       return (
@@ -652,6 +655,9 @@ export const BotStudio: React.FC<Props> = ({
                       );
                     })}
                   </div>
+                  <label className="mt-2 block text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Custom difficulty name
+                    <input value={DIFFICULTIES.includes(draft.difficulty) ? "" : draft.difficulty} onChange={(e) => update("difficulty", e.target.value.trim().toLowerCase().replace(/\s+/g, "-"))} placeholder="e.g. grandmaster" className={`${INPUT} mt-1`} />
+                  </label>
                 </div>
               </div>
 
@@ -751,6 +757,18 @@ export const BotStudio: React.FC<Props> = ({
           {/* ── TAB 2: BATTLE DECK ── */}
           {editorTab === "deck" && (
             <div className="p-4 flex flex-col gap-3">
+              <section className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Target OVR
+                    <input type="number" min={1} max={100} value={targetOvr} onChange={(e) => setTargetOvr(Math.max(1, Math.min(100, Number(e.target.value))))} className={`${INPUT} mt-1`} />
+                  </label>
+                  <label className="w-24 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Cards
+                    <input type="number" min={1} max={6} value={generatorCount} onChange={(e) => setGeneratorCount(Math.max(1, Math.min(6, Number(e.target.value))))} className={`${INPUT} mt-1`} />
+                  </label>
+                  <button type="button" disabled={generatingDeck} onClick={async () => { setGeneratingDeck(true); try { const result = await api.admin.generateBotDeck({ targetOvr, cardCount: generatorCount, rarities: deckRarity === "all" ? undefined : [deckRarity] }); update("deckCardIds", result.deckCardIds); onToast(`Generated ${result.deckCardIds.length} cards · average OVR ${result.averageOvr}${result.difference ? ` (target difference ${result.difference > 0 ? "+" : ""}${result.difference})` : " · exact target"}.`); } catch (error) { onToast(error instanceof Error ? error.message : "Deck generation failed."); } finally { setGeneratingDeck(false); } }} className="h-9 rounded-md bg-[var(--accent)] px-3 text-[10px] font-black uppercase text-[var(--accent-fg)] disabled:opacity-50">{generatingDeck ? "Generating..." : "Generate deck"}</button>
+                </div>
+                <p className="mt-2 text-[10px] text-[var(--text-muted)]">Uses active cards in the database and the selected rarity filter. You can adjust the generated deck manually before saving.</p>
+              </section>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="relative flex-1 min-w-[180px]">
                   <Search className="w-3.5 h-3.5 text-[#8e95a2] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

@@ -144,7 +144,11 @@ const SceneArt = React.memo(function SceneArt({
       )
     : undefined;
 
-  const sprite = expression ?? castSprite ?? rivalSprite;
+  const sprite = node?.speakerImageUrl || expression || castSprite || rivalSprite;
+  const position = node?.speakerPosition ?? "left";
+  const animation = node?.entranceAnimation ?? "slide-left";
+  const spritePosition = position === "right" ? "right-[3%] sm:right-[6%]" : position === "center" ? "left-1/2 -translate-x-1/2" : "left-0 sm:left-[6%]";
+  const entrance = animation === "fade" ? "vn-art-fade" : animation === "slide-right" ? "vn-art-from-right" : animation === "slide-left" ? "vn-art-from-left" : "";
 
   return (
     <div
@@ -164,10 +168,8 @@ const SceneArt = React.memo(function SceneArt({
         src={sprite}
         className={
           cover
-            ? `vn-art-in absolute right-0 top-[5%] h-[103%] w-[87%]
-               select-none object-contain object-top sm:right-[3%] sm:w-[62%]`
-            : `vn-art-in absolute left-0 top-[5%] h-[108%] w-full
-               select-none object-contain object-top sm:left-[6%] sm:w-[64%]`
+            ? `vn-art-in absolute right-0 top-[5%] h-[103%] w-[87%] select-none object-contain object-top sm:right-[3%] sm:w-[62%]`
+            : `${entrance} absolute ${spritePosition} top-[5%] h-[108%] w-full select-none object-contain object-top sm:w-[64%]`
         }
       />
 
@@ -325,9 +327,9 @@ function StoryReader({
   const node = nodes.get(run.path[run.path.length - 1]) ?? story.nodes[0];
   const text = node.text ?? "";
   const choices = (node.choices ?? []).filter((choice) => !choice.fetish || choice.fetish.toLowerCase() === "any" || choice.fetish.toLowerCase() === selectedFetish.toLowerCase());
-  const solo = undefined;
-  const nextId = null;
-  const terminal = choices.length === 0;
+  const nextId = node.autoNextNodeId && nodes.has(node.autoNextNodeId) ? node.autoNextNodeId : null;
+  const terminal = choices.length === 0 && !nextId;
+  const battleNode = node.type === "battle";
   const rival = story.bot;
 
   const folder = `/src/assets/story/${story.id}`;
@@ -397,7 +399,7 @@ function StoryReader({
     const delay = Math.max(1800, Math.min(10000, text.length * 48));
     const timer = window.setTimeout(() => go(nextId), delay);
     return () => window.clearTimeout(timer);
-  }, [auto, typing, hidden, historyOpen, nextId, run.path, text.length, go]);
+  }, [auto, typing, hidden, historyOpen, battleNode, choices.length, nextId, run.path, text.length, go]);
 
   const changeSound = () => {
     const audio = audioRef.current;
@@ -590,22 +592,28 @@ function StoryReader({
                       )}
                     </div>
 
+                    {!typing && nextId && choices.length === 0 && (
+                      <button type="button" onClick={() => go(nextId)} className={`${PRIMARY} mt-4`}>
+                        Continue <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    )}
+
                     {story.activeSpecialDialogue && (
                       <p className="mt-2 whitespace-pre-line text-sm italic leading-relaxed text-zinc-300">
                         {story.activeSpecialDialogue}
                       </p>
                     )}
 
-                    {!typing && terminal && (
+                    {!typing && (battleNode || terminal) && (
                       <div className="mt-4 flex flex-wrap items-center gap-2">
                         {rival && (
                           <button
                             type="button"
-                            onClick={() => onStartStoryBattle(story, rival)}
+                            onClick={() => onStartStoryBattle(story, node.battleBot ?? rival)}
                             className={PRIMARY}
                           >
                             <Swords aria-hidden="true" className="h-4 w-4" />
-                            Battle {rival.name}
+                            {battleNode ? `Start battle · ${(node.battleBot ?? rival).name}` : `Battle ${rival.name}`}
                           </button>
                         )}
                         {!story.completed && (
@@ -664,7 +672,7 @@ function StoryReader({
                           <span className="break-words text-right">{advanceLabel}</span>
                           <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                         </button>
-                      ) : solo && !nextId ? (
+                      ) : Boolean(node.autoNextNodeId) && !nextId ? (
                         <span className="py-2 text-xs text-zinc-400">
                           The next scene is unavailable.
                         </span>
@@ -812,10 +820,15 @@ export const StoryScreen: React.FC<StoryScreenProps> = ({
     <main className="relative  isolate flex min-h-0 flex-1 flex-col overflow-y-auto text-[#f5f1e8]">
       <style>{`
         @keyframes vn-art-enter { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes vn-from-left { from { opacity: 0; transform: translateX(-8vw); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes vn-from-right { from { opacity: 0; transform: translateX(8vw); } to { opacity: 1; transform: translateX(0); }
         @keyframes vn-slide-next { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }
         @keyframes vn-slide-prev { from { opacity: 0; transform: translateX(-44px); } to { opacity: 1; transform: none; } }
         @media (prefers-reduced-motion: no-preference) {
           .vn-art-in { animation: vn-art-enter 220ms ease-out both; }
+          .vn-art-fade { animation: vn-art-enter 320ms ease-out both; }
+          .vn-art-from-left { animation: vn-from-left 360ms cubic-bezier(.2,.7,.2,1) both; }
+          .vn-art-from-right { animation: vn-from-right 360ms cubic-bezier(.2,.7,.2,1) both; }
           .vn-slide-next { animation: vn-slide-next 240ms ease-out both; }
           .vn-slide-prev { animation: vn-slide-prev 240ms ease-out both; }
         }

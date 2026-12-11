@@ -62,6 +62,7 @@ export const InboxModal: React.FC<Props> = ({ onClose, onUserUpdated, onCountCha
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-white">{item.title}</h3><span className="inline-flex items-center gap-1 text-[10px] text-zinc-500"><Clock3 size={11}/>{new Date(item.createdAt).toLocaleString()}</span></div>
                   <p className="mt-1 text-xs leading-relaxed text-zinc-400">{item.message}</p>
+                  {item.gifUrl && <img src={item.gifUrl} alt="Announcement animation" loading="lazy" className="mt-3 max-h-64 w-full rounded-lg border border-white/10 object-contain bg-black/20" />}
                   {item.rewards.length > 0 && <div className="mt-3 rounded-lg border border-white/[0.07] bg-black/20 p-3"><div className="mb-1 flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-zinc-500"><Gift size={12}/> Included gift</div><p className="text-sm font-bold text-white">{rewardText(item)}</p></div>}
                   {item.rewards.length > 0 && <button disabled={Boolean(item.claimedAt) || claiming === item.id} onClick={() => void claim(item)} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-xs font-black text-[var(--accent-fg)] disabled:cursor-not-allowed disabled:opacity-45">{item.claimedAt ? <><Check size={14}/> Gift claimed</> : claiming === item.id ? "Claiming…" : <><Gift size={14}/> Claim gift</>}</button>}
                 </div>

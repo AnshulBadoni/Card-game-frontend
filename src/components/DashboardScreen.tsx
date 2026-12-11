@@ -1,13 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Calendar,
+  CheckSquare,
   ChevronRight,
-  Clock,
-  Settings,
-  Swords,
-  Trophy,
+  Layers,
+  Play,
+  Shirt,
+  ShoppingBag,
+  Target,
+  X,
 } from "lucide-react";
-import {
+import type {
   ActiveScreen,
   ClubEvent,
   DailyReward,
@@ -26,21 +28,241 @@ interface DashboardScreenProps {
   isAdmin?: boolean;
   playerName?: string;
   level?: number;
+  userCoins?: number;
+  userXpPct?: number;
+  userShards?: number;
+  packPityCounter?: number;
+  userEnergy?: number;
+  userMaxEnergy?: number;
+  onEnergyClick?: () => void;
   lobbyAvatarUrl?: string;
   onClaimReward: (day: number) => void;
   onUserUpdated?: (user: UserProfile, toastMsg?: string) => void;
   onNavigate: (screen: ActiveScreen) => void;
 }
 
-// Shared angular cut (bottom-right) — the one tile language for the whole screen
-const CUT =
-  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_16px),calc(100%_-_16px)_100%,0_100%)]";
+const MODE_SCREENS: ActiveScreen[] = [
+  "gang",
+  "battle",
+  "stories",
+];
 
-// Single reusable coin so every price looks identical
-const Coin: React.FC = () => (
-  <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[9px] font-extrabold flex items-center justify-center ring-1 ring-black/30 shrink-0">
-    G
+const focus =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c5bbb]";
+
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap');
+
+.fx-root {
+  --fx-slant: 7deg;
+  --fx-panel-width: 500px;
+  --fx-overhang: calc(13vh + 64px);
+}
+
+.fx-font {
+  font-family: 'Barlow', system-ui, sans-serif;
+}
+
+.fx-display {
+  font-family: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+}
+
+.fx-tile {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 16px),
+    calc(100% - 16px) 100%,
+    0 100%
+  );
+}
+
+.fx-tile-sm {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%
+  );
+}
+
+.fx-skew {
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.fx-skew-xs {
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+
+.fx-stage-bg {
+  background:
+    radial-gradient(
+      ellipse at 47% 30%,
+      rgba(255, 255, 255, 0.95),
+      transparent 48%
+    ),
+    linear-gradient(125deg, #f3f7fc 0%, #dce8f5 62%, #c7d8ec 100%);
+}
+
+.fx-mode-fade {
+  background: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    rgba(255, 255, 255, 0.97) 38%,
+    rgba(255, 255, 255, 0.78) 66%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+
+html:not(.light-mode) .fx-root {
+  background-color: #0b101b;
+  color: #e8eef7;
+}
+
+html:not(.light-mode) .fx-topbar {
+  background-color: #0f1626;
+  border-color: #1f2b42;
+}
+
+html:not(.light-mode) .fx-stage-bg {
+  background:
+    radial-gradient(
+      ellipse at 47% 30%,
+      rgba(37, 99, 235, 0.18),
+      transparent 52%
+    ),
+    linear-gradient(125deg, #0b1120 0%, #111b32 62%, #090e1a 100%);
+}
+
+html:not(.light-mode) .fx-stage-fade {
+  background: linear-gradient(to top, #0b1120 0%, rgba(11, 17, 32, 0.75) 55%, transparent 100%);
+}
+
+html:not(.light-mode) .fx-mode-fade {
+  background: linear-gradient(
+    90deg,
+    #141d31 0%,
+    rgba(20, 29, 49, 0.96) 40%,
+    rgba(20, 29, 49, 0.75) 68%,
+    rgba(20, 29, 49, 0.15) 100%
+  );
+}
+
+html:not(.light-mode) .fx-card-surface {
+  background-color: #141d31;
+  color: #f1f5f9;
+}
+
+html:not(.light-mode) .fx-card-surface:hover {
+  background-color: #19243d;
+}
+
+html:not(.light-mode) .fx-root h1,
+html:not(.light-mode) .fx-root .text-\[\#112b4c\],
+html:not(.light-mode) .fx-root .text-\[\#233e61\],
+html:not(.light-mode) .fx-root .text-\[\#1a3455\],
+html:not(.light-mode) .fx-root .text-\[\#152b49\],
+html:not(.light-mode) .fx-root .text-\[\#122b4d\] {
+  color: #f1f5f9 !important;
+}
+
+html:not(.light-mode) .fx-root .text-\[\#415b79\],
+html:not(.light-mode) .fx-root .text-\[\#506882\],
+html:not(.light-mode) .fx-root .text-\[\#526a88\],
+html:not(.light-mode) .fx-root .text-\[\#536b87\],
+html:not(.light-mode) .fx-root .text-\[\#607792\],
+html:not(.light-mode) .fx-root .text-\[\#49627f\] {
+  color: #94a3b8 !important;
+}
+
+html:not(.light-mode) .fx-footer {
+  background-color: #0f1626;
+  border-color: #1f2b42;
+  color: #94a3b8;
+}
+
+/* Clipped tiles need an inset focus indicator. */
+.fx-tile:focus-visible,
+.fx-tile-sm:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px #1c5bbb;
+}
+
+.fx-slab {
+  display: none;
+}
+
+.fx-menu-pane {
+  padding: 20px 16px 112px;
+}
+
+@media (min-width: 640px) {
+  .fx-menu-pane {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .fx-slab {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    left: calc(100% - var(--fx-panel-width));
+    width: calc(var(--fx-panel-width) + var(--fx-overhang));
+    border-left: 4px solid #2865c5;
+    background: linear-gradient(180deg, #e6eef8, #d5e1f0);
+    transform: skewX(calc(0deg - var(--fx-slant)));
+    transform-origin: top left;
+    pointer-events: none;
+  }
+
+  html:not(.light-mode) .fx-slab {
+    background: linear-gradient(180deg, #0f1626, #0b101c);
+  }
+
+  .fx-menu-pane {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    margin-left: calc(0px - var(--fx-overhang));
+    padding: 20px 24px 16px calc(var(--fx-overhang) + 34px);
+    scrollbar-width: thin;
+    scrollbar-color: #a6b8cd transparent;
+  }
+
+  .fx-lean {
+    transform: skewX(calc(0deg - var(--fx-slant)));
+    transform-origin: top left;
+  }
+
+  .fx-straight {
+    transform: skewX(var(--fx-slant));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-mode {
+    transition: none !important;
+  }
+}
+`;
+
+const NewTag = () => (
+  <span className="fx-skew-xs fx-display bg-[#dce9f9] px-2 py-px text-[11px] font-bold uppercase text-[#184b91]">
+    New
   </span>
+);
+
+const Key: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <kbd className="mr-1.5 inline-grid h-5 min-w-[20px] place-items-center border border-[#bdcbda] bg-white px-1 text-[10px] font-bold text-[#1a3558]">
+    {children}
+  </kbd>
 );
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
@@ -48,316 +270,713 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   ownedIds,
   events,
   isAdmin = false,
+  playerName = "PLAYER",
+  level = 1,
+  userCoins = 0,
+  userXpPct = 0,
+  userShards = 0,
+  packPityCounter = 0,
+  userEnergy = 100,
+  userMaxEnergy = 100,
+  onEnergyClick,
+  lobbyAvatarUrl,
   onUserUpdated,
   onNavigate,
 }) => {
   const [eventIdx, setEventIdx] = useState(0);
+  const [showContracts, setShowContracts] = useState(false);
+  const [focusIdx, setFocusIdx] = useState(0);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const topMarketPlayer = [...cards].sort((a, b) => b.overall - a.overall)[0];
-  const activeEvent = events[eventIdx] ?? {
-    id: "ev-default",
-    title: "SEASON 3",
-    timeLeft: "4d 12h",
-    tag: "EVENT",
+  const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeDialogRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [lobbyAvatarUrl]);
+
+  useEffect(() => {
+    if (!showContracts) return;
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    closeDialogRef.current?.focus();
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        setShowContracts(false);
+        return;
+      }
+
+      if (event.key !== "Tab" || !dialogRef.current) return;
+
+      const dialog = dialogRef.current;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.getClientRects().length > 0);
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const current = document.activeElement;
+
+      if (event.shiftKey && (current === first || !dialog.contains(current))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && current === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener("keydown", onKey);
+
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previouslyFocused?.focus();
+    };
+  }, [showContracts]);
+
+  // Number keys launch a mode, except while typing or using the dialog.
+  useEffect(() => {
+    if (showContracts) return;
+
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const target = event.target;
+
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest(
+            'input, textarea, select, [contenteditable="true"], [role="dialog"]'
+          ))
+      ) {
+        return;
+      }
+
+      if (!/^[1-3]$/.test(event.key)) return;
+
+      const screen = MODE_SCREENS[Number(event.key) - 1];
+      if (!screen) return;
+
+      event.preventDefault();
+      onNavigate(screen);
+    };
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showContracts, onNavigate]);
+
+  const sortedByOvr = useMemo(
+    () => [...cards].sort((a, b) => b.overall - a.overall),
+    [cards]
+  );
+
+  const owned = useMemo(() => {
+    const ownedSet = new Set(ownedIds);
+    return cards.filter((card) => ownedSet.has(card.id));
+  }, [cards, ownedIds]);
+
+  const topOwned = useMemo(
+    () => [...owned].sort((a, b) => b.overall - a.overall).slice(0, 3),
+    [owned]
+  );
+
+  const averageOvr = owned.length
+    ? Math.round(owned.reduce((sum, card) => sum + card.overall, 0) / owned.length)
+    : 0;
+
+  const safeIdx = events.length ? eventIdx % events.length : 0;
+  const activeEvent = events[safeIdx] ?? null;
+
+  const timeLeft =
+    activeEvent &&
+    "timeLeft" in activeEvent &&
+    typeof activeEvent.timeLeft === "string"
+      ? activeEvent.timeLeft
+      : "";
+
+  const eventTag =
+    activeEvent &&
+    "tag" in activeEvent &&
+    typeof activeEvent.tag === "string"
+      ? activeEvent.tag
+      : "";
+
+  const displayName = playerName.trim() || "PLAYER";
+  const avatarInitial = displayName[0].toUpperCase();
+  const hasAvatar = Boolean(lobbyAvatarUrl) && !avatarFailed;
+
+  const xp = Number.isFinite(userXpPct)
+    ? Math.min(100, Math.max(0, Math.round(userXpPct)))
+    : 0;
+
+  const packsToEpic = 7 - (Math.max(0, Math.trunc(packPityCounter)) % 7);
+  const canBuyPack = userCoins >= 100;
+  const canUpgrade = userShards >= 15;
+
+  const nextGoal =
+    userCoins >= 100
+      ? {
+          label: `Open a card pack (${userCoins.toLocaleString()}G)`,
+          pct: 100,
+          cta: "Open pack",
+          target: "shop" as ActiveScreen,
+        }
+      : userShards >= 15
+        ? {
+            label: `Upgrade a card (${userShards} shards)`,
+            pct: 100,
+            cta: "Upgrade",
+            target: "collection" as ActiveScreen,
+          }
+        : xp >= 50
+          ? {
+              label: `${100 - xp}% to level ${level + 1}`,
+              pct: xp,
+              cta: "Battle",
+              target: "battle" as ActiveScreen,
+            }
+          : {
+              label: `${Math.max(0, 100 - userCoins)}G to your next card pack`,
+              pct: Math.max(0, Math.min(100, Math.round((userCoins / 100) * 100))),
+              cta: "Play",
+              target: "battle" as ActiveScreen,
+            };
+
+  const navTabs: { label: string; screen: ActiveScreen; active?: boolean }[] = [];
+  void navTabs;
+  void isAdmin;
+  void userEnergy;
+  void userMaxEnergy;
+  void onEnergyClick;
+
+  const modes: {
+    screen: ActiveScreen;
+    title: string;
+    detail: string;
+    blurb: string;
+    art?: string;
+    isNew?: boolean;
+  }[] = [
+    {
+      screen: "gang",
+      title: "Gang Mode",
+      detail: "PvE · 5×9 lane defense",
+      blurb: "Deploy your crew across five lanes and hold the street.",
+      art: "/streets/place_1.png",
+      isNew: true,
+    },
+    {
+      screen: "battle",
+      title: "Battle",
+      detail:
+        activeEvent && timeLeft
+          ? `${activeEvent.title} · ${timeLeft}`
+          : "5 AI modes · Gold & EXP",
+      blurb: "Take on AI squads and earn Gold and EXP.",
+      art: sortedByOvr[0]?.portraitUrl,
+    },
+    {
+      screen: "stories",
+      title: "Stories",
+      detail: "Chapters & boss duels",
+      blurb: "Play through chapters and face powerful bosses.",
+      art: sortedByOvr[2]?.portraitUrl,
+    },
+  ];
+
+  const handleModeKey = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    let next: number | null = null;
+
+    if (event.key === "ArrowDown") {
+      next = (index + 1) % modes.length;
+    } else if (event.key === "ArrowUp") {
+      next = (index - 1 + modes.length) % modes.length;
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = modes.length - 1;
+    }
+
+    if (next === null) return;
+
+    event.preventDefault();
+    setFocusIdx(next);
+    rowRefs.current[next]?.focus();
   };
-  const timeLeft = "timeLeft" in activeEvent ? activeEvent.timeLeft : "";
-  const eventTag = "tag" in activeEvent ? activeEvent.tag : "";
 
-  // Derived stats — all from real props, nothing invented
-  const owned = cards.filter((c) => ownedIds.includes(c.id));
-  const squadOvr = owned.length
-    ? Math.round(owned.reduce((s, c) => s + c.overall, 0) / owned.length)
-    : 0;
-  const completionPct = cards.length
-    ? Math.round((owned.length / cards.length) * 100)
-    : 0;
+  const cycleEvent = () => {
+    if (events.length > 1) {
+      setEventIdx((index) => (index + 1) % events.length);
+    }
+  };
 
   return (
-  <main className="relative flex-1 min-h-0 overflow-y-auto bg-transparent flex flex-col">
+    <main className="fx-root fx-font relative h-full min-h-0 flex-1 overflow-y-auto bg-[#e7eef7] text-[#152b49] lg:overflow-hidden">
+      <style>{CSS}</style>
 
-      {/* Faint pitch markings backdrop */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="xMidYMid slice"
-        className="pointer-events-none absolute inset-0 h-full w-full text-white opacity-[0.045] select-none"
-      >
-        <line x1="50" y1="0" x2="50" y2="100" stroke="currentColor" strokeWidth="0.15" />
-        <circle cx="50" cy="50" r="16" fill="none" stroke="currentColor" strokeWidth="0.15" />
-        <circle cx="50" cy="50" r="0.6" fill="currentColor" />
-        <rect x="30" y="0" width="40" height="10" fill="none" stroke="currentColor" strokeWidth="0.15" />
-      </svg>
-
-      <div className="relative z-10 max-w-360 w-full mx-auto px-4 sm:px-6 pt-4 pb-28 my-auto flex flex-col gap-4">
-        {/* ── Top bar: squad stats (real) + Extras gear ── */}
-        <header className="anim-enter-top flex items-center justify-between gap-3">
-          <div className="flex items-center min-w-0 border border-[#252830] bg-[#15171c]/90 divide-x divide-[#252830] overflow-hidden">
-            <div className="px-4 py-2.5">
-              <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
-                Squad
-              </div>
-              <div className="mt-0.5 font-display text-lg font-black text-white tabular-nums leading-none">
-                {squadOvr}
-                <span className="ml-1 text-[10px] text-[var(--accent)]">OVR</span>
-              </div>
-            </div>
-            <div className="px-4 py-2.5">
-              <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
-                Cards
-              </div>
-              <div className="mt-0.5 font-display text-lg font-black text-white tabular-nums leading-none">
-                {owned.length}
-                <span className="text-xs text-[#8e95a2]">/{cards.length}</span>
-              </div>
-            </div>
-            <div className="hidden md:block px-4 py-2.5">
-              <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
-                Complete
-              </div>
-              <div className="mt-0.5 font-display text-lg font-black text-white tabular-nums leading-none">
-                {completionPct}%
-              </div>
-            </div>
-          </div>
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onNavigate("admin")}
-              aria-label="Open Extras"
-              title="Extras — card catalog, TPDB imports, settings"
-              className="flex items-center gap-2 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] px-3.5 py-2.5 transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-            >
-              <Settings className="w-5 h-5" />
-              <span className="hidden sm:inline text-sm font-bold">Extras</span>
-            </button>
-          )}
-        </header>
-
-        {/* ── Top Bento Grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left Main Hero Card -> Battle */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onNavigate("battle")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onNavigate("battle");
-              }
-            }}
-            className={`anim-enter-left lg:col-span-5 relative overflow-hidden hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] bg-gradient-to-b from-[#2f1458] via-[#1c0f36] to-[#110d1c] min-h-[360px] lg:min-h-[420px] flex flex-col justify-between p-6 sm:p-7 text-left transition-all duration-300 cursor-pointer group ${CUT} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]`}
-          >
-            <img
-              src="/assets/hero-banner-art.jpg"
-              alt="Battle Arena Key Art"
-              className="absolute inset-0 w-full h-full object-cover object-right-bottom select-none pointer-events-none group-hover:scale-[1.03] transition-transform duration-500"
+      <div className="relative flex min-h-full flex-col lg:h-full">
+        {/* Main stage and diagonal menu */}
+        <div className="relative grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_500px] lg:overflow-hidden">
+          <section className="relative z-0 flex min-h-[340px] min-w-0 flex-col justify-between overflow-hidden sm:min-h-[440px] lg:min-h-0">
+            <div
+              aria-hidden="true"
+              className="fx-stage-bg pointer-events-none absolute inset-0"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#231042]/95 via-[#1c0f36]/55 to-transparent pointer-events-none" />
-            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#110d1c] to-transparent pointer-events-none" />
-            <span className="pointer-events-none absolute inset-0 z-[5] -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
 
-            {/* Top row: live indicator + event meta */}
-            <div className="relative z-10 flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
+            {/* Subtle stadium geometry */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <div className="absolute -right-16 -top-16 h-[130%] w-[42%] -skew-x-[18deg] bg-white/20" />
 
-                <span className="text-[11px] font-bold tracking-[0.24em] text-white/90 uppercase drop-shadow">
+              <div className="absolute bottom-7 left-1/2 h-24 w-[min(80%,560px)] -translate-x-1/2 rounded-[50%] border border-[#91abc9]/40" />
+              <div className="absolute bottom-12 left-1/2 h-12 w-[min(42%,290px)] -translate-x-1/2 rounded-[50%] border border-[#91abc9]/30" />
+              <div className="absolute bottom-[72px] left-1/2 h-1.5 w-1.5 -translate-x-1/2 bg-[#6790c5]/60" />
+            </div>
 
+            {/* Avatar scales with the available stage instead of using fixed pixels */}
+            <div className="pointer-events-none absolute inset-x-0 -bottom-25 top-[70px] z-10">
+              {hasAvatar ? (
+                <img
+                  src={lobbyAvatarUrl}
+                  alt={`${displayName} avatar`}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailed(true)}
+                  className="h-full w-full object-contain object-bottom drop-shadow-[0_12px_18px_rgba(31,58,91,0.18)]"
+                />
+              ) : (
+                <div className="grid h-full w-full place-items-center">
+                  <span className="fx-display text-[120px] font-bold italic text-[#5276a2]/25 sm:text-[140px]">
+                    {avatarInitial}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Keeps the name readable over any avatar */}
+            <div className="fx-stage-fade pointer-events-none absolute inset-x-0 bottom-0 z-10 h-36 bg-gradient-to-t from-[#edf3fa] via-[#edf3fa]/75 to-transparent" />
+
+            {/* Event and collection rating */}
+            <div className="relative z-20 flex items-start justify-between gap-4 px-5 pt-5 sm:px-7">
+              <button
+                type="button"
+                onClick={cycleEvent}
+                disabled={events.length < 2}
+                title={events.length > 1 ? "Show next event" : undefined}
+                className={`min-w-0 text-left disabled:cursor-default ${focus}`}
+              >
+                <span className="flex items-center gap-2">
+                  {eventTag && (
+                    <span className="fx-skew-xs fx-display bg-[#dce9f9] px-2 py-px text-[11px] font-bold uppercase text-[#184b91]">
+                      {eventTag}
+                    </span>
+                  )}
+                  <span className="text-[12px] font-semibold text-[#506882]">
+                    {timeLeft
+                      ? `Ends in ${timeLeft}`
+                      : activeEvent
+                        ? "Event"
+                        : "Your club"}
+                  </span>
+                </span>
+
+                <span className="fx-display mt-1 block truncate text-[32px] font-semibold uppercase italic leading-none">
+                  {activeEvent?.title ?? "Club overview"}
+                </span>
+
+                {events.length > 1 && (
+                  <span className="mt-2 flex gap-1">
+                    {events.map((event, index) => (
+                      <span
+                        key={event.id}
+                        className={`h-[3px] transition-all ${
+                          index === safeIdx
+                            ? "w-6 bg-[#2463c5]"
+                            : "w-3 bg-[#a5b8ce]"
+                        }`}
+                      />
+                    ))}
+                  </span>
+                )}
+              </button>
+
+              <div
+                className="fx-tile-sm fx-card-surface shrink-0 border border-white/80 bg-white/80 px-4 pb-2 pt-1 text-[#152b49]"
+                title="Average overall rating of your collected cards"
+              >
+                <p className="fx-display text-[50px] font-bold leading-none tabular-nums">
+                  {owned.length ? averageOvr : "—"}
+                </p>
+                <p className="fx-display text-[12px] font-bold uppercase tracking-wide text-[#526a88]">
+                  Collection avg
+                </p>
+              </div>
+            </div>
+
+            {/* Player details */}
+            <div className="relative z-20 px-5 pb-5 sm:px-7">
+              <div className="flex items-center gap-3">
+                <span className="fx-skew-xs fx-display bg-[#205fc1] px-2 py-px text-[13px] font-bold text-white">
+                  LV {level}
+                </span>
+
+                <span className="block h-[3px] w-28 bg-[#bdcde0]">
+                  <span
+                    className="block h-full bg-[#205fc1]"
+                    style={{ width: `${xp}%` }}
+                  />
+                </span>
+
+                <span className="text-xs font-semibold tabular-nums text-[#526a88]">
+                  {xp}%
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                {timeLeft ? (
-                  <span className="inline-flex items-center gap-1.5 bg-black/40 backdrop-blur-sm border border-white/15 rounded px-2 py-1 text-[10px] font-bold tracking-wider text-white/90 uppercase tabular-nums">
-                    <Clock className="w-3 h-3 text-[var(--accent)]" />
-                    {timeLeft}
-                  </span>
-                ) : null}
-                {eventTag ? (
-                  <span className="bg-[var(--accent)] text-[var(--accent-fg)] px-2 py-1 text-[10px] font-black tracking-[0.18em] uppercase">
-                    {eventTag}
-                  </span>
-                ) : null}
-              </div>
-            </div>
 
-            {/* Headline */}
-            <div className="relative z-10 max-w-[280px]">
-              <h1 className="font-display text-3xl sm:text-[38px] font-black italic tracking-tight text-white leading-[1.05] uppercase drop-shadow">
-                {activeEvent.title}
-                <span className="block text-[var(--accent)] mt-0.5">Now Live!</span>
+              <h1 className="fx-display mt-2 truncate text-6xl font-semibold uppercase italic leading-[0.9] text-[#122b4d] sm:text-7xl">
+                {displayName}
               </h1>
-              <p className="mt-3 text-xs sm:text-sm text-[#e5e7eb] leading-relaxed drop-shadow">
-                Enter 5 AI battle modes with your deck and earn coins.
-              </p>
-            </div>
 
-            {/* Bottom: CTA + carousel indicators */}
-            <div className="relative z-10 flex items-end justify-between gap-4 pt-5">
-              <span className="inline-flex items-center gap-2.5 bg-[var(--accent)] text-[var(--accent-fg)] pl-4 pr-5 py-3 font-black italic uppercase tracking-wider text-sm [clip-path:polygon(0_0,100%_0,100%_calc(100%_-_10px),calc(100%_-_10px)_100%,0_100%)] group-hover:brightness-110 transition">
-                <Swords className="w-4 h-4" />
-                Enter Arena
-                <span aria-hidden="true">→</span>
-              </span>
-
-              <div className="flex items-center gap-2">
-                {(events.length > 0 ? events : [activeEvent]).map((ev, i) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEventIdx(i);
-                    }}
-                    aria-label={`Show event ${ev.title}`}
-                    className={`h-1 rounded-full transition-all cursor-pointer ${
-                      i === eventIdx
-                        ? "w-7 bg-[var(--accent)]"
-                        : "w-4 bg-white/40 hover:bg-white/70"
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-12 gap-4">
-            {/* Middle Stack */}
-            <div className="sm:col-span-7 flex flex-col gap-4">
-              {/* My Cards */}
-              <div
-                style={{ animationDelay: "60ms" }}
-                className={`anim-enter-top relative overflow-hidden bg-[#f4f5f7] text-[var(--accent-fg)] hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] transition-all duration-300 flex flex-col justify-between min-h-[204px] flex-1 shadow-sm ${CUT}`}
+              <button
+                type="button"
+                onClick={() => onNavigate("collection")}
+                className={`mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#49627f] transition-colors hover:text-[#164d9d] cursor-pointer ${focus}`}
               >
-                <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3 flex-1">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="font-display text-[26px] font-black italic tracking-tight leading-none uppercase">
-                        My Cards
-                      </h2>
-                      <span
-                        className="bg-[#0b0c0e] text-[var(--accent)] text-[11px] font-black px-2 py-1 rounded tabular-nums leading-none"
-                        title="Cards owned"
-                      >
-                        {ownedIds.length}
-                      </span>
-                    </div>
-                    <p className="mt-2.5 text-xs sm:text-[13px] text-[#374151] max-w-[205px] leading-snug">
-                      Build your dream deck and compete with players worldwide.
-                    </p>
-                  </div>
-                  <img
-                    src="/assets/club-crest.jpg"
-                    alt="Card Club Crest"
-                    className="w-24 h-24 sm:w-28 sm:h-28 object-contain mix-blend-multiply brightness-[1.08] contrast-[1.08] shrink-0 select-none"
-                  />
-                </div>
+                <Shirt className="h-3.5 w-3.5" />
+                Change avatar
+              </button>
+            </div>
+          </section>
 
+          {/* Desktop divider: same angle as the menu */}
+          <div className="fx-slab" aria-hidden="true" />
+
+          <aside className="fx-menu-pane relative z-10">
+            <div className="fx-lean flex flex-col gap-2 lg:flex-1">
+              {/* Mode selection */}
+              <div className="flex flex-col gap-2">
+                {modes.map((mode, index) => {
+                  const active = index === focusIdx;
+
+                  return (
+                    <button
+                      key={mode.screen}
+                      ref={(element) => {
+                        rowRefs.current[index] = element;
+                      }}
+                      type="button"
+                      onClick={() => onNavigate(mode.screen)}
+                      onMouseEnter={() => setFocusIdx(index)}
+                      onFocus={() => setFocusIdx(index)}
+                      onKeyDown={(event) => handleModeKey(event, index)}
+                      aria-label={`Open ${mode.title}. ${mode.detail}`}
+                      className={`fx-mode fx-tile fx-card-surface group relative block w-full overflow-hidden text-left transition-[height,background-color] duration-200 focus-visible:outline-none motion-reduce:transition-none cursor-pointer ${
+                        active
+                          ? "h-[184px] bg-white"
+                          : "h-[58px] bg-[#f5f8fc] hover:bg-white"
+                      }`}
+                    >
+                      {mode.art && (
+                        <span
+                          aria-hidden="true"
+                          className={`fx-straight pointer-events-none absolute -inset-x-10 inset-y-0 transition-opacity duration-200 ${
+                            active ? "opacity-75" : "opacity-0"
+                          }`}
+                        >
+                          <img
+                            key={mode.art}
+                            src={mode.art}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(event) => {
+                              event.currentTarget.style.visibility = "hidden";
+                            }}
+                            className="h-full w-full object-cover object-[70%_20%]"
+                          />
+                        </span>
+                      )}
+
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="fx-mode-fade absolute inset-0"
+                        />
+                      )}
+
+                      <span
+                        aria-hidden="true"
+                        className={`absolute inset-y-0 left-0 w-1 ${
+                          active
+                            ? "bg-[#2463c5]"
+                            : "bg-[#c7d6e7] group-hover:bg-[#7e9fc8]"
+                        }`}
+                      />
+
+                      <span className="fx-straight relative block h-full">
+                        {active ? (
+                          <span className="flex h-full flex-col justify-between py-3.5 pl-7 pr-5">
+                            <span className="flex items-center gap-2">
+                              <span className="fx-display text-[15px] font-semibold tabular-nums text-[#205dbb]">
+                                0{index + 1}
+                              </span>
+                              {mode.isNew && <NewTag />}
+                            </span>
+
+                            <span>
+                              <span className="fx-display block text-[42px] font-semibold uppercase italic leading-[0.9] text-[#112b4c]">
+                                {mode.title}
+                              </span>
+                              <span className="mt-1.5 block max-w-[290px] text-[13px] leading-snug text-[#415b79]">
+                                {mode.blurb}
+                              </span>
+                              <span className="mt-3 flex items-center gap-3">
+                                <span className="fx-skew fx-display inline-flex h-8 items-center gap-1.5 bg-[#205fc1] px-5 text-[15px] font-bold uppercase italic tracking-wide text-white">
+                                  <Play className="h-3.5 w-3.5 fill-current" />
+                                  Play
+                                </span>
+                                <span className="truncate text-xs font-semibold text-[#506882]">
+                                  {mode.detail}
+                                </span>
+                              </span>
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="flex h-full items-center gap-3 pl-7 pr-5">
+                            <span className="fx-display w-6 text-[15px] font-semibold tabular-nums text-[#7186a0]">
+                              0{index + 1}
+                            </span>
+                            <span className="fx-display text-[24px] font-semibold uppercase italic leading-none text-[#233e61]">
+                              {mode.title}
+                            </span>
+                            {mode.isNew && <NewTag />}
+                            <ChevronRight className="ml-auto h-4 w-4 text-[#7389a3]" />
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Club shortcuts */}
+              <div className="mt-2 grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => onNavigate("collection")}
-                  className="group/btn w-full h-12 px-5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-bold text-sm flex items-center justify-between border-t border-black/10 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/40"
+                  className="fx-tile-sm fx-card-surface group flex min-h-[100px] min-w-0 bg-[#f5f8fc] text-left transition-colors hover:bg-white focus-visible:bg-white cursor-pointer"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#0b0c0e] text-[var(--accent)] text-xs flex items-center justify-center font-black">
-                      →
+                  <span className="fx-straight relative flex min-w-0 flex-1 flex-col justify-between p-3">
+                    {canUpgrade && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-2.5 top-2.5 h-2 w-2 rotate-45 bg-[#2463c5]"
+                      />
+                    )}
+
+                    {topOwned.length > 0 ? (
+                      <span className="flex -space-x-2">
+                        {topOwned.map((card) => (
+                          <span
+                            key={card.id}
+                            className="relative h-9 w-7 overflow-hidden border border-white bg-[#dce7f5]"
+                          >
+                            <img
+                              src={card.portraitUrl}
+                              alt=""
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover object-top"
+                            />
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <Layers className="h-5 w-5 text-[#7188a4] transition-colors group-hover:text-[#205fc1]" />
+                    )}
+
+                    <span>
+                      <span className="fx-display block text-[24px] font-semibold leading-none tabular-nums">
+                        {owned.length}
+                        <span className="text-[#7186a0]">/{cards.length}</span>
+                      </span>
+                      <span className="mt-1 block text-[12px] font-semibold text-[#536b87]">
+                        My Cards
+                      </span>
                     </span>
-                    <span className="italic uppercase tracking-wide">Let&apos;s go!</span>
                   </span>
-                  <ChevronRight className="w-4 h-4 stroke-[2.5] transition-transform group-hover/btn:translate-x-0.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate("shop")}
+                  className="fx-tile-sm fx-card-surface group flex min-h-[100px] min-w-0 bg-[#f5f8fc] text-left transition-colors hover:bg-white focus-visible:bg-white cursor-pointer"
+                >
+                  <span className="fx-straight relative flex min-w-0 flex-1 flex-col justify-between p-3">
+                    {canBuyPack && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-2.5 top-2.5 h-2 w-2 rotate-45 bg-[#2463c5]"
+                      />
+                    )}
+
+                    <ShoppingBag className="h-5 w-5 text-[#7188a4] transition-colors group-hover:text-[#205fc1]" />
+
+                    <span>
+                      <span className="fx-display block text-[20px] font-semibold uppercase italic leading-none">
+                        {canBuyPack ? "Pack ready" : `${packsToEpic} to Epic`}
+                      </span>
+                      <span className="mt-1 block text-[12px] font-semibold text-[#536b87]">
+                        Market
+                      </span>
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowContracts(true)}
+                  className="fx-tile-sm fx-card-surface group flex min-h-[100px] min-w-0 bg-[#f5f8fc] text-left transition-colors hover:bg-white focus-visible:bg-white cursor-pointer"
+                >
+                  <span className="fx-straight relative flex min-w-0 flex-1 flex-col justify-between p-3">
+                    <CheckSquare className="h-5 w-5 text-[#7188a4] transition-colors group-hover:text-[#205fc1]" />
+
+                    <span>
+                      <span className="fx-display block text-[20px] font-semibold uppercase italic leading-none">
+                        Daily
+                      </span>
+                      <span className="mt-1 block text-[12px] font-semibold text-[#536b87]">
+                        Contracts
+                      </span>
+                    </span>
+                  </span>
                 </button>
               </div>
 
-              {/* Events / Story Mode — empty PNG placeholder removed, watermark fills the space */}
+              {/* Objective */}
               <button
                 type="button"
-                onClick={() => onNavigate("stories")}
-                style={{ animationDelay: "120ms" }}
-                className={`anim-enter-bottom group relative overflow-hidden border border-[#252830] hover:border-[var(--accent)]/70 hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] bg-[#15171c] p-5 sm:p-6 flex flex-col justify-between min-h-[204px] flex-1 text-left transition-all duration-300 cursor-pointer ${CUT} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]`}
+                onClick={() => onNavigate(nextGoal.target)}
+                className="fx-tile-sm fx-card-surface group mt-1 flex border-l-[3px] border-[#2463c5] bg-[#f5f8fc] text-left transition-colors hover:bg-white focus-visible:bg-white lg:mt-auto cursor-pointer"
               >
-                <Calendar className="pointer-events-none absolute -right-5 -bottom-7 w-40 h-40 text-white opacity-[0.04] -rotate-6" />
+                <span className="fx-straight flex min-w-0 flex-1 items-center gap-4 px-4 py-3">
+                  <Target className="h-5 w-5 shrink-0 text-[#2463c5]" />
 
-                <div className="relative z-10">
-                  <h3 className="font-display text-2xl font-extrabold text-white leading-tight tracking-tight uppercase italic">
-                    Events
-                  </h3>
-                  <p className="mt-2 text-xs sm:text-[13px] text-[#9ca3af] max-w-[220px] leading-relaxed">
-                    Story chapters, rival dialogues, and seasonal rewards.
-                  </p>
-                </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-semibold text-[#607792]">
+                      Objective
+                    </span>
+                    <span className="block truncate text-[14px] font-bold text-[#1a3455]">
+                      {nextGoal.label}
+                    </span>
+                    <span className="mt-2 block h-[3px] bg-[#d4e0ee]">
+                      <span
+                        className="block h-full bg-[#2463c5]"
+                        style={{ width: `${nextGoal.pct}%` }}
+                      />
+                    </span>
+                  </span>
 
-                <span className="relative z-10 mt-4 inline-flex items-center gap-1.5 self-start bg-[var(--accent)] text-[var(--accent-fg)] px-3 py-1.5 text-[11px] font-black uppercase tracking-wider rounded-sm">
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Story Mode →</span>
+                  <span className="fx-display flex shrink-0 items-center gap-0.5 text-[16px] font-semibold uppercase italic text-[#205ab4]">
+                    {nextGoal.cta}
+                    <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  </span>
                 </span>
               </button>
             </div>
-
-            {/* Right Tall Portrait Card -> Market */}
-            <button
-              type="button"
-              onClick={() => onNavigate("shop")}
-              style={{ animationDelay: "90ms" }}
-              className={`anim-enter-right group sm:col-span-5 relative overflow-hidden border border-[#252830] hover:border-[var(--accent)] hover:-translate-y-1 active:translate-y-0 active:scale-[0.99] bg-[#15171c] aspect-[9/16] sm:aspect-auto sm:min-h-full flex flex-col justify-between text-left transition-all duration-300 cursor-pointer ${CUT} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]`}
-            >
-              {topMarketPlayer ? (
-                <>
-                  <img
-                    src={topMarketPlayer.portraitUrl}
-                    alt={topMarketPlayer.name}
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0b0c0e] via-[#0b0c0e]/25 to-transparent pointer-events-none" />
-                  <span className="pointer-events-none absolute inset-0 z-[5] -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/[0.06] to-transparent" />
-
-                  <div className="relative z-10 flex items-start justify-between w-full p-4">
-                    <div className="bg-black/55 backdrop-blur-sm border border-white/10 px-3 py-1.5 text-center [clip-path:polygon(0_0,100%_0,100%_100%,8px_100%,0_calc(100%_-_8px))]">
-                      <div className="font-display text-3xl font-black text-white tabular-nums leading-none drop-shadow">
-                        {topMarketPlayer.overall}
-                      </div>
-                      <div className="mt-0.5 text-[9px] font-black tracking-[0.22em] text-[var(--accent)]">
-                        OVR
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1 bg-black/55 backdrop-blur-sm border border-white/10 rounded px-2 py-1 text-[9px] font-black tracking-[0.18em] text-white/85 uppercase">
-                      <Trophy className="w-3 h-3 text-[var(--accent)]" />
-                      Top Rated
-                    </span>
-                  </div>
-
-                  <div className="relative z-10 w-full p-4 sm:p-5">
-                    <div className="relative h-px w-full bg-white/10 mb-3 overflow-hidden">
-                      <span className="absolute left-0 top-0 h-full w-10 bg-[var(--accent)]" />
-                    </div>
-                    <div className="font-display text-[22px] font-black text-white leading-tight truncate drop-shadow">
-                      {topMarketPlayer.name}
-                    </div>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-sm font-bold text-white tabular-nums">
-                        <Coin />
-                        {topMarketPlayer.price.toLocaleString()}
-                      </span>
-                      <span className="text-xs font-bold text-[#9ca3af] group-hover:text-white flex items-center gap-1 uppercase tracking-wider transition">
-                        Market
-                        <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                      </span>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="relative z-10 m-auto p-5 text-xs text-[#8e95a2]">
-                  Open Market
-                </div>
-              )}
-            </button>
-          </div>
+          </aside>
         </div>
 
-        {/* Daily Contracts Section */}
-        <DailyContractsPanel onUserUpdated={onUserUpdated} />
+        {/* Desktop keyboard hints */}
+        <footer className="fx-footer relative z-20 hidden h-10 shrink-0 items-center justify-between border-t border-[#cad7e7] bg-[#f8fbff] px-5 text-[11px] font-semibold text-[#607792] lg:flex">
+          <span className="flex items-center gap-6">
+            <span className="flex items-center">
+              <Key>↑</Key>
+              <Key>↓</Key>
+              Modes
+            </span>
+            <span className="flex items-center">
+              <Key>Enter</Key>
+              Open focused item
+            </span>
+            <span className="flex items-center">
+              <Key>1–3</Key>
+              Quick launch
+            </span>
+          </span>
+
+          <span className="fx-display text-[14px] font-semibold uppercase italic tracking-wide">
+            Selected{" "}
+            <b className="ml-1 text-[#205ab4]">{modes[focusIdx]?.title}</b>
+          </span>
+        </footer>
       </div>
+
+      {/* Daily Contracts */}
+      {showContracts && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#102442]/70 p-4"
+          onClick={() => setShowContracts(false)}
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="contracts-title"
+            tabIndex={-1}
+            className="fx-font max-h-[82vh] w-full max-w-2xl overflow-y-auto border-t-[3px] border-t-[#6fa3ef] bg-[#142d50] p-5 text-white"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-white/15 pb-3">
+              <h2
+                id="contracts-title"
+                className="fx-display text-2xl font-semibold uppercase italic leading-none"
+              >
+                Daily Contracts
+              </h2>
+
+              <button
+                ref={closeDialogRef}
+                type="button"
+                onClick={() => setShowContracts(false)}
+                aria-label="Close contracts"
+                className="grid h-9 w-9 place-items-center bg-white/10 transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <DailyContractsPanel onUserUpdated={onUserUpdated} />
+          </div>
+        </div>
+      )}
     </main>
   );
 };

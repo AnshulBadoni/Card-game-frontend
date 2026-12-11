@@ -21,7 +21,10 @@ function cachedBotProfiles(): BotOpponent[] {
 }
 
 function mapDifficulty(value: BotOpponent["difficulty"]): AIDifficulty {
-  return value === "rookie" ? "easy" : value === "boss" ? "hard" : "normal";
+  const normalized = value.trim().toLowerCase();
+  if (["rookie", "beginner", "novice"].includes(normalized)) return "easy";
+  if (["boss", "expert", "master", "elite", "champion", "legendary", "professional", "pro", "super expert"].includes(normalized)) return "hard";
+  return "normal";
 }
 
 /** Sample a deck from the eligible catalog. Difficulty changes the rating band, never card stats. */

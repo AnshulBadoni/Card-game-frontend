@@ -532,6 +532,51 @@ export const SeasonScreen: React.FC<Props> = ({
               )}
             </div>
 
+            {(() => {
+              const nextTarget =
+                orderedEncounters.find((e) => e.unlocked && !e.defeated) ??
+                orderedEncounters.find((e) => !e.defeated);
+              if (!nextTarget) return null;
+              const targetBot = bots.find((b) => b.id === nextTarget.botId);
+              const firstReward = nextTarget.firstWinRewards?.[0];
+              return (
+                <div className="border border-[var(--accent)]/35 bg-[#14161b] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {targetBot?.avatarUrl && (
+                      <img
+                        src={targetBot.avatarUrl}
+                        alt={nextTarget.name}
+                        loading="lazy"
+                        className="w-11 h-11 rounded object-cover border border-white/15 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--accent)]">
+                        Next Ladder Target · {nextTarget.type.replace("_", " ")}
+                      </div>
+                      <div className="text-sm font-bold text-white truncate">
+                        {nextTarget.name}
+                      </div>
+                      {firstReward && (
+                        <div className="text-[11px] text-zinc-400">
+                          Stage Reward: +{firstReward.quantity} {firstReward.type.toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {nextTarget.unlocked && isActive && (
+                    <button
+                      type="button"
+                      onClick={() => onStartEncounter(season, nextTarget)}
+                      className={`h-9 px-4 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 transition ${CTA_CUT} ${FOCUS}`}
+                    >
+                      Challenge Now →
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
             {visibleEncounters.length === 0 ? (
               <div className="flex-1 min-h-[260px] grid place-items-center border border-dashed border-[#252830] bg-[#14161b] text-xs text-[#8e95a2]">
                 No encounters available.

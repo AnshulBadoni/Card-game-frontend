@@ -52,6 +52,8 @@ type ProfileTab = "rewards" | "cards";
 
 interface CollectionScreenProps {
   ownedCards: Performer[];
+  allCatalogCards?: Performer[];
+  wishlistCardIds?: string[];
   isAdmin?: boolean;
   onNavigate: (screen: ActiveScreen) => void;
 
@@ -80,6 +82,9 @@ interface CollectionScreenProps {
   fetishes?: FetishItem[];
   selectedFetish?: string;
   relationshipSlots?: UserProfile["relationshipSlots"];
+  userShards?: number;
+  onUserUpdated?: (user: UserProfile, toastMsg?: string) => void;
+  onRefreshData?: () => Promise<void>;
   onSavePreferences?: (payload: {
     fetish: string;
     relationshipSlots: NonNullable<UserProfile["relationshipSlots"]>;
@@ -408,6 +413,8 @@ function RewardRow({
 
 export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   ownedCards,
+  allCatalogCards = [],
+  wishlistCardIds = [],
   isAdmin = false,
   onNavigate,
   catalogCount,
@@ -429,8 +436,12 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   fetishes = [],
   selectedFetish = "",
   relationshipSlots = [],
+  userShards = 0,
+  onUserUpdated,
+  onRefreshData,
   onSavePreferences,
 }) => {
+  const [upgradingCard, setUpgradingCard] = useState(false);
   const [tab, setTab] = useState<ProfileTab>(initialTab);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
@@ -492,6 +503,33 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   const [selectedCountry, setSelectedCountry] = useState("all");
   const [selectedId, setSelectedId] = useState(ownedCards[0]?.id ?? "");
   const [visibleCount, setVisibleCount] = useState(24);
+  const [showSetsView, setShowSetsView] = useState(false);
+  const [showScenesView, setShowScenesView] = useState(false);
+  const [sceneGallery, setSceneGallery] = useState<
+    {
+      cardId: string;
+      cardName: string;
+      portraitUrl: string;
+      cardLevel: number;
+      scenes: {
+        sceneId: string;
+        name: string;
+        category: "victory" | "defeat" | "other";
+        requiredCardLevel: number;
+        unlocked: boolean;
+        assetUrl: string | null;
+      }[];
+    }[]
+  >([]);
+  const [replayScene, setReplayScene] = useState<{
+    name: string;
+    cardName: string;
+    category: string;
+    assetUrl: string;
+  } | null>(null);
+  const [upgradingCardLevel, setUpgradingCardLevel] = useState(false);
+  const [upgradeCardError, setUpgradeCardError] = useState<string | null>(null);
+  const [wishlistBusyId, setWishlistBusyId] = useState<string | null>(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   useEffect(() => {
@@ -979,6 +1017,43 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
 
                       <button
                         type="button"
+                        onClick={() => {
+                          setShowScenesView(false);
+                          setShowSetsView((v) => !v);
+                        }}
+                        className={`h-10 px-3 border text-xs font-black uppercase tracking-wider cursor-pointer transition shrink-0 ${FOCUS} ${
+                          showSetsView
+                            ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                            : "border-[#252830] bg-[#101216] text-zinc-300 hover:border-white/30"
+                        }`}
+                      >
+                        {showSetsView ? "My Cards" : "Card Sets"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showScenesView;
+                          setShowSetsView(false);
+                          setShowScenesView(next);
+                          if (next) {
+                            void api.progression
+                              .getScenes()
+                              .then((res) => setSceneGallery(res.characters))
+                              .catch(() => {});
+                          }
+                        }}
+                        className={`h-10 px-3 border text-xs font-black uppercase tracking-wider cursor-pointer transition shrink-0 ${FOCUS} ${
+                          showScenesView
+                            ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                            : "border-[#252830] bg-[#101216] text-zinc-300 hover:border-white/30"
+                        }`}
+                      >
+                        {showScenesView ? "My Cards" : "Scenes"}
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => onNavigate("shop")}
                         aria-label="Get Cards"
                         className={`h-10 px-3 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
@@ -1069,7 +1144,194 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
 
                   {/* Grid */}
                   <div className="flex-1 min-h-0 lg:overflow-y-auto px-3 sm:px-4 py-3 sm:py-4">
-                    {filteredCards.length === 0 ? (
+                    {showScenesView ? (
+                      <div className="space-y-4">
+                        {sceneGallery.every((c) => c.scenes.length === 0) ? (
+                          <div className="border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400">
+                            No character scenes configured yet. Admins can map Victory &amp; Defeat scenes to Card Levels in Extras → Progression &amp; Economy.
+                          </div>
+                        ) : (
+                          sceneGallery
+                            .filter((c) => c.scenes.length > 0)
+                            .map((char) => (
+                              <div key={char.cardId} className="border border-[#252830] bg-[#101216] p-4 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-3">
+                                    <img
+                                      src={char.portraitUrl}
+                                      alt={char.cardName}
+                                      referrerPolicy="no-referrer"
+                                      className="w-10 h-12 object-cover object-top border border-white/10"
+                                    />
+                                    <div>
+                                      <h3 className="font-display text-sm font-black uppercase text-white">
+                                        {char.cardName}
+                                      </h3>
+                                      <p className="text-[11px] text-amber-300 font-bold">
+                                        Card Level {char.cardLevel}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {(["victory", "defeat", "other"] as const).map((cat) => {
+                                  const catScenes = char.scenes.filter((s) => s.category === cat);
+                                  if (catScenes.length === 0) return null;
+                                  return (
+                                    <div key={cat} className="space-y-1.5">
+                                      <div className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                                        {cat} Scenes
+                                      </div>
+                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        {catScenes.map((sc) => (
+                                          <div
+                                            key={sc.sceneId}
+                                            className={`border p-2.5 flex items-center justify-between gap-2 text-xs ${
+                                              sc.unlocked
+                                                ? "border-emerald-500/40 bg-[#141821]"
+                                                : "border-[#252830] bg-black/40 opacity-70"
+                                            }`}
+                                          >
+                                            <div className="min-w-0">
+                                              <div className="font-bold text-white truncate">{sc.name}</div>
+                                              <div className="text-[10px] text-zinc-400">
+                                                {sc.unlocked
+                                                  ? "Unlocked"
+                                                  : `Requires Card Lv.${sc.requiredCardLevel}`}
+                                              </div>
+                                            </div>
+                                            {sc.unlocked && sc.assetUrl && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setReplayScene({
+                                                    name: sc.name,
+                                                    cardName: char.cardName,
+                                                    category: sc.category,
+                                                    assetUrl: sc.assetUrl!,
+                                                  })
+                                                }
+                                                className="px-2.5 py-1 bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-black uppercase cursor-pointer shrink-0"
+                                              >
+                                                Replay
+                                              </button>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ))
+                        )}
+                      </div>
+                    ) : showSetsView ? (
+                      <div className="flex flex-col gap-5">
+                        {(() => {
+                          const ownedSet = new Set(ownedCards.map((c) => c.id));
+                          const source = allCatalogCards.length > 0 ? allCatalogCards : ownedCards;
+                          const bySeries = new Map<string, Performer[]>();
+                          for (const c of source) {
+                            const key = c.series || "Other";
+                            const list = bySeries.get(key) ?? [];
+                            list.push(c);
+                            bySeries.set(key, list);
+                          }
+                          return Array.from(bySeries.entries()).map(([seriesName, setCards]) => {
+                            const ownedInSet = setCards.filter((c) => ownedSet.has(c.id)).length;
+                            const pct = Math.round((ownedInSet / Math.max(1, setCards.length)) * 100);
+                            return (
+                              <div key={seriesName} className="border border-[#252830] bg-[#101216] p-4 flex flex-col gap-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <h3 className="font-display text-sm font-black uppercase tracking-wider text-white">
+                                      {seriesName}
+                                    </h3>
+                                    <p className="text-[11px] text-[#9ca3af] tabular-nums">
+                                      {ownedInSet} / {setCards.length} collected ({pct}%)
+                                    </p>
+                                  </div>
+                                  <div className="w-32 h-1.5 bg-white/[0.08] overflow-hidden">
+                                    <div
+                                      className="h-full bg-[var(--accent)] transition-all"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                                  {setCards.map((c) => {
+                                    const isOwned = ownedSet.has(c.id);
+                                    const isWishlisted = wishlistCardIds.includes(c.id);
+                                    return (
+                                      <div
+                                        key={c.id}
+                                        className={`relative border p-2 flex flex-col gap-1.5 ${
+                                          isOwned
+                                            ? "border-emerald-500/35 bg-[#14161d]"
+                                            : "border-[#252830] bg-[#0b0c0e]"
+                                        }`}
+                                      >
+                                        <div className="relative aspect-[3/4] overflow-hidden bg-black">
+                                          <img
+                                            src={c.portraitUrl}
+                                            alt={c.name}
+                                            loading="lazy"
+                                            decoding="async"
+                                            referrerPolicy="no-referrer"
+                                            className={`h-full w-full object-cover object-top ${
+                                              isOwned ? "" : "grayscale opacity-25 brightness-50 contrast-125"
+                                            }`}
+                                          />
+                                          {!isOwned && (
+                                            <span className="absolute inset-x-1 top-1/2 -translate-y-1/2 text-center text-[9px] font-black uppercase tracking-widest text-zinc-300 bg-black/75 py-1">
+                                              Missing
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="truncate text-[11px] font-bold text-white">
+                                          {c.name}
+                                        </div>
+                                        <div className="flex items-center justify-between gap-1 text-[10px] text-zinc-400">
+                                          <span>{c.rarity}</span>
+                                          {!isOwned && (
+                                            <button
+                                              type="button"
+                                              disabled={wishlistBusyId === c.id}
+                                              onClick={async () => {
+                                                setWishlistBusyId(c.id);
+                                                try {
+                                                  const res = await api.users.toggleWishlist(c.id);
+                                                  onUserUpdated?.(
+                                                    res.user,
+                                                    res.wishlisted
+                                                      ? `${c.name} added to Wishlist`
+                                                      : `${c.name} removed from Wishlist`
+                                                  );
+                                                } finally {
+                                                  setWishlistBusyId(null);
+                                                }
+                                              }}
+                                              className={`px-1.5 py-0.5 text-[9px] font-black uppercase cursor-pointer ${
+                                                isWishlisted
+                                                  ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                                                  : "bg-white/[0.06] text-zinc-300 hover:text-white"
+                                              }`}
+                                            >
+                                              {isWishlisted ? "♥ Saved" : "♡ Wish"}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                    ) : filteredCards.length === 0 ? (
                       <div className="m-auto py-16 text-center">
                         <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#8e95a2]">
                           {ownedCards.length === 0
@@ -1176,7 +1438,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               </div>
               <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)]">
-                  {popupCard.rarity} · OVR {popupCard.overall}
+                  {popupCard.rarity} · OVR {popupCard.overall} · {"★".repeat(popupCard.stars ?? 1)}
                 </span>
                 <h3 className="font-display text-base font-black italic uppercase truncate leading-tight mt-0.5">
                   {popupCard.name}
@@ -1208,6 +1470,120 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                   </div>
                 );
               })}
+            </div>
+
+            {/* Star Rank Upgrade with Duplicate Shards */}
+            {(() => {
+              const currentStars = popupCard.stars ?? 1;
+              const shardCosts: Record<number, number> = { 1: 15, 2: 30, 3: 60, 4: 100 };
+              const cost = shardCosts[currentStars] ?? 100;
+              const canUpgrade = currentStars < 5 && userShards >= cost && !upgradingCard;
+              return (
+                <div className="border border-[#252830] bg-[#101216] p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300">
+                      Rank {currentStars}★ {currentStars < 5 ? `→ ${currentStars + 1}★` : "(MAX)"}
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      {currentStars < 5
+                        ? `+2 all battle stats · Shards: ${userShards}/${cost}`
+                        : `+${(currentStars - 1) * 2} all battle stats active`}
+                    </div>
+                  </div>
+                  {currentStars < 5 && (
+                    <button
+                      type="button"
+                      disabled={!canUpgrade}
+                      onClick={async () => {
+                        setUpgradingCard(true);
+                        try {
+                          const res = await api.inventory.upgrade(popupCard.id);
+                          onUserUpdated?.(
+                            res.user,
+                            `${popupCard.name} upgraded to ${res.stars}★ (+${res.bonusPerStat} battle stats)!`
+                          );
+                          setPopupCard((prev) =>
+                            prev ? { ...prev, stars: res.stars } : null
+                          );
+                          await onRefreshData?.();
+                        } catch {
+                          // handled by toast/state
+                        } finally {
+                          setUpgradingCard(false);
+                        }
+                      }}
+                      className={`h-8 px-3 text-[10px] font-black uppercase tracking-wider transition shrink-0 ${CTA_CUT} ${FOCUS} ${
+                        canUpgrade
+                          ? "bg-fuchsia-500 text-white hover:brightness-110 cursor-pointer"
+                          : "bg-[#1b1e26] text-zinc-500 cursor-not-allowed"
+                      }`}
+                    >
+                      {upgradingCard ? "..." : `Upgrade (${cost})`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Gold Card Level Upgrade */}
+            <div className="border border-[#252830] bg-[#101216] p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-white">
+                  Card Level {popupCard.cardLevel ?? 1} / {popupCard.maxCardLevel ?? 1}
+                </span>
+                <span className="text-[11px] text-zinc-400">
+                  {(popupCard.unlockedSceneIds ?? []).length} scenes unlocked
+                </span>
+              </div>
+              {upgradeCardError && (
+                <div className="text-[11px] text-rose-400">{upgradeCardError}</div>
+              )}
+              {(popupCard.cardLevel ?? 1) < (popupCard.maxCardLevel ?? 1) &&
+              popupCard.nextUpgradeCost != null ? (
+                <button
+                  type="button"
+                  disabled={upgradingCardLevel}
+                  onClick={async () => {
+                    setUpgradingCardLevel(true);
+                    setUpgradeCardError(null);
+                    try {
+                      const res = await api.progression.upgradeCard(
+                        popupCard.id,
+                        `cupg-${popupCard.id}-${Date.now()}`
+                      );
+                      onUserUpdated?.(
+                        res.user,
+                        res.newlyUnlockedScenes.length > 0
+                          ? `Upgraded ${popupCard.name} to Lv.${res.cardLevel}! Unlocked scene: ${res.newlyUnlockedScenes.map((s) => s.name).join(", ")}`
+                          : `Upgraded ${popupCard.name} to Card Lv.${res.cardLevel} (-${res.goldSpent}G)`
+                      );
+                      setPopupCard({
+                        ...popupCard,
+                        cardLevel: res.cardLevel,
+                        maxCardLevel: res.maxCardLevel,
+                        nextUpgradeCost: res.nextUpgradeCost,
+                        unlockedSceneIds: res.unlockedSceneIds,
+                      });
+                      await onRefreshData?.();
+                    } catch (err) {
+                      setUpgradeCardError(
+                        err instanceof Error ? err.message : "Upgrade failed"
+                      );
+                    } finally {
+                      setUpgradingCardLevel(false);
+                    }
+                  }}
+                  className="w-full py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-black text-xs font-black uppercase tracking-wider cursor-pointer transition"
+                >
+                  {upgradingCardLevel
+                    ? "Upgrading..."
+                    : `Upgrade Card Lv.${(popupCard.cardLevel ?? 1) + 1} (${popupCard.nextUpgradeCost}G)`}
+                </button>
+              ) : (
+                <div className="text-[11px] text-amber-300/90">
+                  Max Card Level reached for your Account Level. Level up your account to unlock higher card upgrades.
+                </div>
+              )}
             </div>
 
             <div className={`grid ${isAdmin ? "grid-cols-3" : "grid-cols-2"} gap-2 pt-1`}>
@@ -1244,6 +1620,50 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Replay Scene Modal ── */}
+      {replayScene && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setReplayScene(null)}
+        >
+          <div
+            className="w-full max-w-lg border border-[#252830] bg-[#14161d] p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-black uppercase text-[var(--accent)]">
+                  {replayScene.cardName} · {replayScene.category} Scene
+                </div>
+                <div className="text-sm font-black text-white">{replayScene.name}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplayScene(null)}
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {/\.(mp4|webm|mov)(\?|$)/i.test(replayScene.assetUrl) ? (
+              <video
+                src={replayScene.assetUrl}
+                controls
+                autoPlay
+                loop
+                className="w-full max-h-[65vh] rounded bg-black"
+              />
+            ) : (
+              <img
+                src={replayScene.assetUrl}
+                alt={replayScene.name}
+                className="w-full max-h-[65vh] object-contain rounded bg-black"
+              />
+            )}
           </div>
         </div>
       )}
