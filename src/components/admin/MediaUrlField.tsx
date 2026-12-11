@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { CloudUpload, Link2, Loader2 } from "lucide-react";
 import { api } from "../../api/client";
+import { resolveMediaUrl } from "../../utils/mediaUrl";
 
 type MediaKind = "image" | "audio" | "video";
 interface Props {
@@ -45,9 +46,9 @@ export const MediaUrlField: React.FC<Props> = ({ label, kind, value, onChange, p
       <input ref={fileRef} type="file" accept={accept[kind]} multiple={multiple} className="hidden" onChange={e => void upload(e.target.files)}/>
     </div>
     {multiple && <p className="text-[9px] text-zinc-600">For multiple uploads, URLs are added one per line.</p>}
-    <p className="text-[9px] text-zinc-600">Uploaded files stay in your private Backblaze bucket and are delivered through the game backend.</p>
+    <p className="text-[9px] text-zinc-600">Uploaded files stay in your private Backblaze bucket and are delivered via the Cloudflare Worker CDN.</p>
     {error && <p className="text-[10px] text-red-300">{error}</p>}
-    {value && kind === "image" && <img src={value.split(/\r?\n/)[0]} alt="Media preview" className="mt-1 max-h-24 max-w-32 rounded-md border border-white/10 object-contain"/>}
+    {value && kind === "image" && <img src={resolveMediaUrl(value.split(/\r?\n/)[0])} alt="Media preview" className="mt-1 max-h-24 max-w-32 rounded-md border border-white/10 object-contain"/>}
     {value && kind !== "image" && <div className="flex items-center gap-1 text-[9px] text-zinc-600"><Link2 size={10}/> URL saved to the media field</div>}
   </div>;
 };

@@ -27,8 +27,12 @@ import { nationalityToCountryCode } from "../utils/countryFlag";
 import { readStorageString, writeStorageString } from "../utils/storage";
 import {
   calculatePerformerStats,
+  computeCardPrice,
   computeOverall,
+  DEFAULT_PRICING_FORMULA,
+  DEFAULT_RARITY_PRICES,
   NastyResult,
+  PricingFormulaConfig,
 } from "../utils/statCalculator";
 import { StoryDialogueBuilder } from "./admin/StoryDialogueBuilder";
 import { TpdbApiTester } from "./admin/TpdbApiTester";
@@ -171,6 +175,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [bulkPriceAmount, setBulkPriceAmount] = useState(10);
   const [bulkPriceRarity, setBulkPriceRarity] = useState<Rarity | "all">("all");
   const [bulkPriceBusy, setBulkPriceBusy] = useState(false);
+  const [rarityPrices, setRarityPrices] = useState<Record<Rarity, number>>({ ...DEFAULT_RARITY_PRICES });
+  const [pricingFormula, setPricingFormula] = useState<PricingFormulaConfig>({ ...DEFAULT_PRICING_FORMULA });
+  const [rarityPricesBusy, setRarityPricesBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    api.admin
+      .getPricingConfig()
+      .then((res) => {
+        if (!active) return;
+        if (res?.prices) setRarityPrices(res.prices);
+        if (res?.formula) setPricingFormula(res.formula);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
 
   // TPDB Quick Import state
   const [tpdbOpen, setTpdbOpen] = useState(false);
@@ -375,7 +398,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       calculated = await api.admin.calculateStats(statsPayload);
     } catch {
-      calculated = calculatePerformerStats(statsPayload);
+      calculated = calculatePerformerStats(statsPayload, rarityPrices, pricingFormula);
     }
 
     const {
@@ -1394,6 +1417,207 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <X className="w-3.5 h-3.5" />
                       </button>
                     )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="border border-[#30343d] bg-[#101216] p-3 sm:p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-white">Rarity Base Prices & Stat-Distribution Pricing</h3>
+                    <p className="mt-1 text-[11px] text-[#8e95a2]">
+                      Configure rarity base prices and the Rarity × OVR × Specialization formula. Reset all cards to flat rarity prices or recalculate all cards using their OVR & stat distribution.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                  {RARITIES.map((r) => (
+                    <label key={r} className="space-y-1">
+                      <span className={LABEL}>{r} Base (G)</span>
+                      <input
+                        type="number"
+                        min={10}
+                        step={10}
+                        value={rarityPrices[r]}
+                        onChange={(e) =>
+                          setRarityPrices((prev) => ({
+                            ...prev,
+                            [r]: Math.max(10, Math.round(Number(e.target.value) || 10)),
+                          }))
+                        }
+                        className={INPUT}
+                      />
+                    </label>
+                  ))}
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      disabled={rarityPricesBusy}
+                      onClick={async () => {
+                        setRarityPricesBusy(true);
+                        try {
+                          const res = await api.admin.updatePricingConfig({
+                            prices: rarityPrices,
+                            formula: pricingFormula,
+                            applyMode: "none",
+                          });
+                          setRarityPrices(res.prices);
+                          setPricingFormula(res.formula);
+                          onToast("Saved pricing defaults.");
+                        } catch (err) {
+                          onToast(err instanceof Error ? err.message : "Failed to save pricing defaults.");
+                        } finally {
+                          setRarityPricesBusy(false);
+                        }
+                      }}
+                      className="h-9 w-full border border-[#3a404d] bg-[#1b1f27] px-3 text-[10px] font-black uppercase tracking-wider text-white hover:border-[var(--accent)] disabled:opacity-50"
+                    >
+                      {rarityPricesBusy ? "Saving…" : "Save Defaults"}
+                    </button>
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      disabled={rarityPricesBusy}
+                      onClick={async () => {
+                        if (
+                          !window.confirm(
+                            `Reset ALL active cards to flat rarity base prices (Common ${rarityPrices.Common}G, Rare ${rarityPrices.Rare}G, Epic ${rarityPrices.Epic}G, Legendary ${rarityPrices.Legendary}G)?`
+                          )
+                        )
+                          return;
+                        setRarityPricesBusy(true);
+                        try {
+                          const res = await api.admin.updatePricingConfig({
+                            prices: rarityPrices,
+                            formula: pricingFormula,
+                            applyMode: "rarity_base",
+                          });
+                          setRarityPrices(res.prices);
+                          setPricingFormula(res.formula);
+                          onToast(`Reset ${res.modified} card prices to rarity base.`);
+                          await onRefreshData();
+                        } catch (err) {
+                          onToast(err instanceof Error ? err.message : "Failed to reset card prices.");
+                        } finally {
+                          setRarityPricesBusy(false);
+                        }
+                      }}
+                      className="h-9 w-full border border-amber-500/60 bg-amber-500/15 px-3 text-[10px] font-black uppercase tracking-wider text-amber-300 hover:bg-amber-500/25 disabled:opacity-50"
+                    >
+                      {rarityPricesBusy ? "Resetting…" : "Reset to Rarity Base"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border-t border-[#252830] pt-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#cfd5e2]">
+                      OVR & Specialization Formula: Price = RarityBase × clamp(min, max, (OVR/ref)^exp) × (1 + min(cap, S × rate))
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPricingFormula({ ...DEFAULT_PRICING_FORMULA })}
+                      className="text-[10px] font-bold uppercase tracking-wider text-[#8e95a2] hover:text-white"
+                    >
+                      Reset formula defaults
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <label className="space-y-1">
+                      <span className={LABEL}>OVR reference</span>
+                      <input type="number" min={1} max={100} value={pricingFormula.ovrReference} onChange={e => setPricingFormula(f => ({ ...f, ovrReference: Number(e.target.value) || 75 }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>OVR exponent</span>
+                      <input type="number" min={0} max={5} step={0.1} value={pricingFormula.ovrExponent} onChange={e => setPricingFormula(f => ({ ...f, ovrExponent: Number(e.target.value) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>OVR min mult</span>
+                      <input type="number" min={0.1} max={5} step={0.05} value={pricingFormula.ovrMinMult} onChange={e => setPricingFormula(f => ({ ...f, ovrMinMult: Number(e.target.value) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>OVR max mult</span>
+                      <input type="number" min={0.1} max={10} step={0.05} value={pricingFormula.ovrMaxMult} onChange={e => setPricingFormula(f => ({ ...f, ovrMaxMult: Number(e.target.value) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>Min price (G)</span>
+                      <input type="number" min={1} step={1} value={pricingFormula.minPrice} onChange={e => setPricingFormula(f => ({ ...f, minPrice: Math.max(1, Math.round(Number(e.target.value) || 10)) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>Max stat weight (%)</span>
+                      <input type="number" min={0} max={100} step={5} value={Math.round(pricingFormula.maxStatWeight * 100)} onChange={e => setPricingFormula(f => ({ ...f, maxStatWeight: Math.max(0, Math.min(1, (Number(e.target.value) || 0) / 100)) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>Top-2 avg weight (%)</span>
+                      <input type="number" min={0} max={100} step={5} value={Math.round(pricingFormula.top2Weight * 100)} onChange={e => setPricingFormula(f => ({ ...f, top2Weight: Math.max(0, Math.min(1, (Number(e.target.value) || 0) / 100)) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>Spec / point (%)</span>
+                      <input type="number" min={0} max={20} step={0.1} value={Number((pricingFormula.specRatePerPoint * 100).toFixed(2))} onChange={e => setPricingFormula(f => ({ ...f, specRatePerPoint: Math.max(0, (Number(e.target.value) || 0) / 100) }))} className={INPUT} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={LABEL}>Max spec cap (%)</span>
+                      <input type="number" min={0} max={200} step={1} value={Math.round(pricingFormula.maxSpecPremium * 100)} onChange={e => setPricingFormula(f => ({ ...f, maxSpecPremium: Math.max(0, (Number(e.target.value) || 0) / 100) }))} className={INPUT} />
+                    </label>
+                    <div className="flex items-end">
+                      <button
+                        type="button"
+                        disabled={rarityPricesBusy}
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              "Recalculate ALL active card prices using Rarity Base × OVR × Stat Distribution? This will overwrite current prices."
+                            )
+                          )
+                            return;
+                          setRarityPricesBusy(true);
+                          try {
+                            const res = await api.admin.updatePricingConfig({
+                              prices: rarityPrices,
+                              formula: pricingFormula,
+                              applyMode: "formula",
+                            });
+                            setRarityPrices(res.prices);
+                            setPricingFormula(res.formula);
+                            onToast(`Recalculated ${res.modified} card prices using OVR & stat distribution.`);
+                            await onRefreshData();
+                          } catch (err) {
+                            onToast(err instanceof Error ? err.message : "Failed to recalculate prices.");
+                          } finally {
+                            setRarityPricesBusy(false);
+                          }
+                        }}
+                        className="h-9 w-full border border-[var(--accent)] bg-[var(--accent)] px-3 text-[10px] font-black uppercase tracking-wider text-black disabled:opacity-50"
+                      >
+                        {rarityPricesBusy ? "Applying…" : "Recalculate All"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3 text-[11px] text-[#9aa3b2] bg-[#161920] border border-[#252830] px-3 py-2">
+                    <span>
+                      Preview (Common, 80 OVR): Balanced (80×6) ={" "}
+                      <strong className="text-white">
+                        {computeCardPrice({ rarity: "Common", overall: 80, attributes: { face: 80, ass: 80, breasts: 80, kink: 80, nasty: 80, pop: 80 }, rarityPrices, formula: pricingFormula })}G
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      1-Stat Specialist (100, 76×5) ={" "}
+                      <strong className="text-white">
+                        {computeCardPrice({ rarity: "Common", overall: 80, attributes: { face: 100, ass: 76, breasts: 76, kink: 76, nasty: 76, pop: 76 }, rarityPrices, formula: pricingFormula })}G
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      2-Stat Specialist (100×2, 70×4) ={" "}
+                      <strong className="text-white">
+                        {computeCardPrice({ rarity: "Common", overall: 80, attributes: { face: 100, ass: 100, breasts: 70, kink: 70, nasty: 70, pop: 70 }, rarityPrices, formula: pricingFormula })}G
+                      </strong>
+                    </span>
                   </div>
                 </div>
               </div>

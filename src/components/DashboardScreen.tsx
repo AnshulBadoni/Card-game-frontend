@@ -36,6 +36,8 @@ interface DashboardScreenProps {
   userMaxEnergy?: number;
   onEnergyClick?: () => void;
   lobbyAvatarUrl?: string;
+  seasonVillainUrl?: string;
+  seasonVillainName?: string;
   onClaimReward: (day: number) => void;
   onUserUpdated?: (user: UserProfile, toastMsg?: string) => void;
   onNavigate: (screen: ActiveScreen) => void;
@@ -280,6 +282,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   userMaxEnergy = 100,
   onEnergyClick,
   lobbyAvatarUrl,
+  seasonVillainUrl,
+  seasonVillainName = "SEASON VILLAIN",
   onUserUpdated,
   onNavigate,
 }) => {
@@ -287,6 +291,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showContracts, setShowContracts] = useState(false);
   const [focusIdx, setFocusIdx] = useState(0);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [villainFailed, setVillainFailed] = useState(false);
 
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -295,6 +300,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   useEffect(() => {
     setAvatarFailed(false);
   }, [lobbyAvatarUrl]);
+
+  useEffect(() => {
+    setVillainFailed(false);
+  }, [seasonVillainUrl]);
 
   useEffect(() => {
     if (!showContracts) return;
@@ -428,6 +437,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const displayName = playerName.trim() || "PLAYER";
   const avatarInitial = displayName[0].toUpperCase();
   const hasAvatar = Boolean(lobbyAvatarUrl) && !avatarFailed;
+  const hasVillain = Boolean(seasonVillainUrl) && !villainFailed;
 
   const xp = Number.isFinite(userXpPct)
     ? Math.min(100, Math.max(0, Math.round(userXpPct)))
@@ -497,13 +507,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           ? `${activeEvent.title} · ${timeLeft}`
           : "5 AI modes · Gold & EXP",
       blurb: "Take on AI squads and earn Gold and EXP.",
-      art: sortedByOvr[0]?.portraitUrl,
+      // art: sortedByOvr[0]?.portraitUrl,
+      art: "public/assets/battle.png",
     },
     {
       screen: "stories",
       title: "Stories",
       detail: "Chapters & boss duels",
       blurb: "Play through chapters and face powerful bosses.",
+      art: sortedByOvr[2]?.portraitUrl,
+    },
+    {
+      screen: "season",
+      title: "Season",
+      detail: "Ranked Match and season bosses",
+      blurb: "Play Current season and face powerful bosses.",
       art: sortedByOvr[2]?.portraitUrl,
     },
   ];
@@ -562,26 +580,45 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <div className="absolute bottom-[72px] left-1/2 h-1.5 w-1.5 -translate-x-1/2 bg-[#6790c5]/60" />
             </div>
 
-            {/* Avatar scales with the available stage instead of using fixed pixels */}
-            <div className="pointer-events-none absolute inset-x-0 -bottom-25 top-[70px] z-10">
-              {hasAvatar ? (
-                <img
-                  src={lobbyAvatarUrl}
-                  alt={`${displayName} avatar`}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
-                  className="h-full w-full object-contain object-bottom drop-shadow-[0_12px_18px_rgba(31,58,91,0.18)]"
-                />
-              ) : (
-                <div className="grid h-full w-full place-items-center">
-                  <span className="fx-display text-[120px] font-bold italic text-[#5276a2]/25 sm:text-[140px]">
-                    {avatarInitial}
-                  </span>
+            {/* Two-character season lobby: player's avatar on the left, season villain on the right. */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[70px] z-10">
+              <div className="absolute inset-y-0 left-0 w-1/2 overflow-hidden">
+                {hasAvatar ? (
+                  <img
+                    src={lobbyAvatarUrl}
+                    alt={`${displayName} avatar`}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="h-full w-full object-contain object-bottom drop-shadow-[0_12px_18px_rgba(31,58,91,0.22)]"
+                  />
+                ) : (
+                  <div className="grid h-full w-full place-items-center">
+                    <span className="fx-display text-[120px] font-bold italic text-[#5276a2]/25 sm:text-[140px]">
+                      {avatarInitial}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {hasVillain && (
+                <div className="absolute inset-y-0 right-0 w-1/2 overflow-hidden">
+                  <img
+                    src={seasonVillainUrl}
+                    alt={`${seasonVillainName} season villain`}
+                    referrerPolicy="no-referrer"
+                    onError={() => setVillainFailed(true)}
+                    className="h-full w-full object-contain object-bottom drop-shadow-[0_12px_18px_rgba(31,58,91,0.24)]"
+                  />
                 </div>
+              )}
+
+              {/* A restrained centre divider keeps the two characters visually distinct. */}
+              {hasVillain && (
+                <div className="absolute bottom-8 left-1/2 top-8 w-px -translate-x-1/2 bg-[#7894b5]/25" />
               )}
             </div>
 
-            {/* Keeps the name readable over any avatar */}
+            {/* Gradient protects both character labels from busy artwork. */}
             <div className="fx-stage-fade pointer-events-none absolute inset-x-0 bottom-0 z-10 h-36 bg-gradient-to-t from-[#edf3fa] via-[#edf3fa]/75 to-transparent" />
 
             {/* Event and collection rating */}
@@ -641,8 +678,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </div>
             </div>
 
-            {/* Player details */}
-            <div className="relative z-20 px-5 pb-5 sm:px-7">
+            {/* Player details and season villain identity */}
+            <div className="relative z-20 flex items-end justify-between gap-3 px-5 pb-5 sm:px-7">
+              <div className="min-w-0 flex-1">
               <div className="flex items-center gap-3">
                 <span className="fx-skew-xs fx-display bg-[#205fc1] px-2 py-px text-[13px] font-bold text-white">
                   LV {level}
@@ -672,6 +710,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Shirt className="h-3.5 w-3.5" />
                 Change avatar
               </button>
+              </div>
+
+              {hasVillain && (
+                <div className="mb-1 max-w-[42%] min-w-0 text-right">
+                  <span className="fx-display block text-[10px] font-bold uppercase tracking-[0.18em] text-[#607792]">
+                    Season antagonist
+                  </span>
+                  <span className="fx-display mt-1 block truncate text-2xl font-semibold uppercase italic leading-none text-[#122b4d] sm:text-3xl">
+                    {seasonVillainName}
+                  </span>
+                </div>
+              )}
             </div>
           </section>
 
@@ -707,7 +757,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         <span
                           aria-hidden="true"
                           className={`fx-straight pointer-events-none absolute -inset-x-10 inset-y-0 transition-opacity duration-200 ${
-                            active ? "opacity-75" : "opacity-0"
+                            active ? "opacity-100" : "opacity-0"
                           }`}
                         >
                           <img

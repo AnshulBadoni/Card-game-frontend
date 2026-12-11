@@ -1,0 +1,8 @@
+name = "adult-card-media"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[vars]
+B2_BUCKET_NAME = "anshul-card-game-assets"
+MEDIA_CACHE_TTL_SECONDS = "86400"
+ALLOWED_PREFIXES = "adult-card-club/,cards/,avatars/,stories/,seasons/,bots/,packs/,gang/,scenes/"

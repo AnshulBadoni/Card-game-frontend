@@ -13,6 +13,24 @@ import {
   UserProfile,
 } from "../types/game";
 import type { NastyResult } from "../utils/statCalculator";
+import { resolveMediaUrl } from "../utils/mediaUrl";
+
+function normalizeMediaPayload<T>(value: T): T {
+  if (typeof value === "string") {
+    return resolveMediaUrl(value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeMediaPayload(item)) as T;
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = normalizeMediaPayload(v);
+    }
+    return out as T;
+  }
+  return value;
+}
 
 const rawApiUrl = (import.meta.env.VITE_API_URL ?? "")
   .trim()
@@ -61,7 +79,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
   }
-  return data as T;
+  return normalizeMediaPayload(data) as T;
 }
 
 export type BackendBattleMode =
@@ -468,6 +486,61 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+    getRarityPrices: () =>
+      request<{ prices: Record<Rarity, number> }>("/admin/cards/rarity-prices"),
+    updateRarityPrices: (payload: Record<Rarity, number> & { applyToExisting?: boolean }) =>
+      request<{ prices: Record<Rarity, number>; modified: number }>("/admin/cards/rarity-prices", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    getPricingConfig: () =>
+      request<{
+        prices: Record<Rarity, number>;
+        formula: {
+          ovrReference: number;
+          ovrExponent: number;
+          ovrMinMult: number;
+          ovrMaxMult: number;
+          maxStatWeight: number;
+          top2Weight: number;
+          specRatePerPoint: number;
+          maxSpecPremium: number;
+          minPrice: number;
+        };
+      }>("/admin/cards/pricing-config"),
+    updatePricingConfig: (payload: {
+      prices: Record<Rarity, number>;
+      formula: {
+        ovrReference: number;
+        ovrExponent: number;
+        ovrMinMult: number;
+        ovrMaxMult: number;
+        maxStatWeight: number;
+        top2Weight: number;
+        specRatePerPoint: number;
+        maxSpecPremium: number;
+        minPrice: number;
+      };
+      applyMode?: "none" | "rarity_base" | "formula";
+    }) =>
+      request<{
+        prices: Record<Rarity, number>;
+        formula: {
+          ovrReference: number;
+          ovrExponent: number;
+          ovrMinMult: number;
+          ovrMaxMult: number;
+          maxStatWeight: number;
+          top2Weight: number;
+          specRatePerPoint: number;
+          maxSpecPremium: number;
+          minPrice: number;
+        };
+        modified: number;
+      }>("/admin/cards/pricing-config", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
     deleteCard: (id: string) =>
       request<{ deleted: boolean }>(`/admin/cards/${id}`, {
         method: "DELETE",
@@ -560,7 +633,7 @@ export const api = {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Media upload failed (${res.status})`);
-      return data.media as { url: string; fileId: string; fileName: string; contentType: string; size: number; kind: string };
+      return normalizeMediaPayload(data.media) as { url: string; key?: string; fileId: string; fileName: string; contentType: string; size: number; kind: string };
     },
     listPacks: () => request<{ packs: PackItem[] }>("/admin/packs"),
     createPack: (body: Omit<PackItem, "id" | "owned" | "quantity">) => request<{ pack: PackItem }>("/admin/packs", { method: "POST", body: JSON.stringify(body) }),

@@ -3,6 +3,7 @@ import {
   calculatePerformerStats,
   computeAss,
   computeBreasts,
+  computeCardPrice,
   computeFace,
   computeKink,
   computeNastyFromScenes,
@@ -92,14 +93,40 @@ describe("statCalculator (Revised Card Stat Generation & Rarity Balancing)", () 
       })
     ).toBe(81);
 
-    expect(computeRarityAndPrice(100)).toEqual({ rarity: "Legendary", price: 1200 });
-    expect(computeRarityAndPrice(92)).toEqual({ rarity: "Legendary", price: 1200 });
-    expect(computeRarityAndPrice(91)).toEqual({ rarity: "Epic", price: 550 });
-    expect(computeRarityAndPrice(86)).toEqual({ rarity: "Epic", price: 550 });
-    expect(computeRarityAndPrice(85)).toEqual({ rarity: "Rare", price: 300 });
-    expect(computeRarityAndPrice(75)).toEqual({ rarity: "Rare", price: 300 });
-    expect(computeRarityAndPrice(74)).toEqual({ rarity: "Common", price: 120 });
-    expect(computeRarityAndPrice(1)).toEqual({ rarity: "Common", price: 120 });
+    expect(computeRarityAndPrice(100)).toEqual({ rarity: "Legendary", price: 5050 });
+    expect(computeRarityAndPrice(92)).toEqual({ rarity: "Legendary", price: 5050 });
+    expect(computeRarityAndPrice(91)).toEqual({ rarity: "Epic", price: 2050 });
+    expect(computeRarityAndPrice(86)).toEqual({ rarity: "Epic", price: 2050 });
+    expect(computeRarityAndPrice(85)).toEqual({ rarity: "Rare", price: 1050 });
+    expect(computeRarityAndPrice(75)).toEqual({ rarity: "Rare", price: 1050 });
+    expect(computeRarityAndPrice(74)).toEqual({ rarity: "Common", price: 550 });
+    expect(computeRarityAndPrice(1)).toEqual({ rarity: "Common", price: 550 });
+  });
+
+  it("computes Rarity + OVR + Stat Distribution price accurately", () => {
+    expect(
+      computeCardPrice({
+        rarity: "Common",
+        overall: 80,
+        attributes: { face: 80, ass: 80, breasts: 80, kink: 80, nasty: 80, pop: 80 },
+      })
+    ).toBe(610);
+
+    expect(
+      computeCardPrice({
+        rarity: "Common",
+        overall: 80,
+        attributes: { face: 100, ass: 76, breasts: 76, kink: 76, nasty: 76, pop: 76 },
+      })
+    ).toBe(721);
+
+    expect(
+      computeCardPrice({
+        rarity: "Common",
+        overall: 80,
+        attributes: { face: 100, ass: 100, breasts: 70, kink: 70, nasty: 70, pop: 70 },
+      })
+    ).toBe(756);
   });
 
   it("computes full performer stats bundle cleanly with missing fields", () => {
@@ -123,6 +150,6 @@ describe("statCalculator (Revised Card Stat Generation & Rarity Balancing)", () 
     // 0.20*65 + 0.15*65 + 0.15*65 + 0.10*50 + 0.25*1 + 0.15*65 = 47.5 -> 48
     expect(res.overall).toBe(48);
     expect(res.rarity).toBe("Common");
-    expect(res.price).toBe(120);
+    expect(res.price).toBe(497);
   });
 });

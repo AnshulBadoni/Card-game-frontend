@@ -35,6 +35,7 @@ import {
 } from "./types/game";
 import { TopHudBar } from "./components/TopHudBar";
 import { ProfileScreen } from "./components/ProfileScreen";
+import { resolveMediaUrl } from "./utils/mediaUrl";
 
 const OFFLINE_CACHE_KEY = "acc_offline_game_snapshot_v1";
 
@@ -93,6 +94,7 @@ export const App: React.FC = () => {
   const [bots, setBots] = useState<BotOpponent[]>([]);
   const [stories, setStories] = useState<StoryChapter[]>([]);
   const [fetishes, setFetishes] = useState<FetishItem[]>([]);
+  const [seasons, setSeasons] = useState<SeasonData[]>([]);
 
   const [avatars, setAvatars] = useState<import("./api/client").AvatarItem[]>(
     [],
@@ -292,6 +294,7 @@ export const App: React.FC = () => {
       avatarsRes,
       avatarOwnershipRes,
       leaderboardRes,
+      seasonsRes,
     ] = await Promise.all([
       api.cards.list(),
       api.inventory.list(),
@@ -302,12 +305,14 @@ export const App: React.FC = () => {
       api.users.avatars(),
       api.users.avatarOwnership(),
       api.users.leaderboard().catch(() => ({ leaderboard: [] })),
+      api.seasons.list().catch(() => ({ seasons: [] })),
     ]);
 
     setCards(cardsRes.cards);
     setOwnedIds(invRes.ownedIds);
     setTransactions(txRes.transactions);
     setBots(botsRes.bots);
+    setSeasons(seasonsRes.seasons ?? []);
 
     try {
       localStorage.setItem("acc_cached_bots_v1", JSON.stringify(botsRes.bots));
@@ -616,6 +621,25 @@ export const App: React.FC = () => {
   // Resolve the selected avatar from the same data used by CollectionScreen.
   const currentAvatar = avatars.find((avatar) => avatar.id === user.avatarId);
 
+  // Resolve the active season villain portrait and name for the Dashboard lobby.
+  const activeSeason = seasons.find((s) => s.status === "active") ?? seasons[0];
+  const villainEncounter =
+    activeSeason?.encounters?.find((e) => e.type === "final_boss") ??
+    activeSeason?.encounters?.find((e) => e.type === "elite") ??
+    activeSeason?.encounters?.[activeSeason.encounters.length - 1];
+  const villainBot =
+    (villainEncounter ? bots.find((b) => b.id === villainEncounter.botId) : undefined) ??
+    bots.find((b) => b.difficulty === "Boss");
+  const seasonVillainUrl = resolveMediaUrl(
+    villainBot?.avatarUrl ||
+      villainEncounter?.storyScenes?.firstEncounter?.portraitUrl ||
+      activeSeason?.iconUrl ||
+      activeSeason?.bannerUrl ||
+      ""
+  ) || undefined;
+  const seasonVillainName =
+    villainEncounter?.name || villainBot?.name || activeSeason?.name || "SEASON VILLAIN";
+
   return (
     <div
       style={{ background: "var(--bg-app)" }}
@@ -794,7 +818,9 @@ export const App: React.FC = () => {
           userEnergy={user.energy ?? 100}
           userMaxEnergy={user.maxEnergy ?? 100}
           onEnergyClick={() => setShowEnergyModal(true)}
-          lobbyAvatarUrl={currentAvatar?.imageUrl}
+          lobbyAvatarUrl={resolveMediaUrl(currentAvatar?.imageUrl) || undefined}
+          seasonVillainUrl={seasonVillainUrl}
+          seasonVillainName={seasonVillainName}
         />
       ) : screen === "profile" ? (
         <ProfileScreen
@@ -916,7 +942,9 @@ export const App: React.FC = () => {
           userEnergy={user.energy ?? 100}
           userMaxEnergy={user.maxEnergy ?? 100}
           onEnergyClick={() => setShowEnergyModal(true)}
-          lobbyAvatarUrl={currentAvatar?.imageUrl}
+          lobbyAvatarUrl={resolveMediaUrl(currentAvatar?.imageUrl) || undefined}
+          seasonVillainUrl={seasonVillainUrl}
+          seasonVillainName={seasonVillainName}
         />
       ) : (
         <CollectionScreen
