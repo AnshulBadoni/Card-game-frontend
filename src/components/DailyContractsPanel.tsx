@@ -226,16 +226,26 @@ export const DailyContractsPanel: React.FC<DailyContractsPanelProps> = ({
                   )}
                 </div>
 
-                {/* Title + Progress Bar */}
+                {/* Title + Description + Progress Bar */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs sm:text-[13px] font-medium text-zinc-200 truncate">
-                      {contract.title}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs sm:text-[13px] font-bold text-white truncate">
+                        {contract.title}
+                      </span>
+                      <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400 shrink-0">
+                        {contract.difficulty}
+                      </span>
+                    </div>
                     <span className="text-[10px] font-bold text-amber-400/90 tabular-nums shrink-0">
-                      +{contract.reward.gold}G
+                      +{contract.reward.gold}G{contract.reward.exp ? ` · +${contract.reward.exp} EXP` : ""}
                     </span>
                   </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+                    {contract.description && contract.description.trim() !== contract.title.trim()
+                      ? contract.description
+                      : `Complete ${contract.target}× ${contract.title.toLowerCase()} to claim this reward.`}
+                  </p>
                   <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${

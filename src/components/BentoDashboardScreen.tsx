@@ -88,6 +88,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     done: number;
     total: number;
     resetIn: string;
+    nextTask: string;
   } | null>(null);
 
   const mainRef = useRef<HTMLElement | null>(null);
@@ -153,11 +154,17 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
         );
         const h = Math.floor(diffMs / 3_600_000);
         const m = Math.floor((diffMs % 3_600_000) / 60_000);
+        const nextContract =
+          list.find((c) => !c.completed) ?? list[0] ?? null;
+        const nextTask = nextContract
+          ? `${nextContract.description || nextContract.title} (${nextContract.progress}/${nextContract.target})`
+          : "Tap to view daily objectives";
         setContractSummary({
           claimable,
           done,
           total: list.length,
           resetIn: `${h}h ${m}m`,
+          nextTask,
         });
       }
       if (packsRes?.packs) setPacks(packsRes.packs);
@@ -476,17 +483,19 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           )}
         </section>
 
-        {/* ── 2. DUEL ARENA + MATERIAL 3 COLORED BENTO COMPOSITION (BORDERLESS) ── */}
+        {/* ── 2. DUEL ARENA + MATERIAL 3 BENTO GRID ── */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
-          {/* DUEL ARENA — Bigger M3 Tonal Emerald Container with Blended PNG Avatar Background */}
+          {/* DUEL ARENA — Primary Gameplay Card with Blended PNG Avatar */}
           <section
             ref={(el) => {
               scrollAnimRefs.current[1] = el;
             }}
-            style={{ animationDelay: "70ms" }}
-            className={`bento-enter relative col-span-2 flex min-h-[164px] items-center justify-between gap-3 overflow-hidden rounded-[24px] p-4 lg:col-span-8 lg:min-h-[190px] lg:gap-5 lg:p-6 transition-[transform,opacity,background-color] duration-200 ease-out will-change-transform ${
-              isLight ? "bg-[#C3ECD1]" : "bg-[#0F2B1E]"
-            }`}
+            style={{
+              animationDelay: "70ms",
+              backgroundColor: isLight ? "#DFF3E6" : "#11281E",
+              color: isLight ? "#0B2918" : "#EAF5EE",
+            }}
+            className="bento-enter relative col-span-2 flex min-h-[168px] items-center justify-between gap-3 overflow-hidden rounded-2xl p-4 lg:col-span-8 lg:min-h-[192px] lg:gap-5 lg:p-6 transition-[transform,opacity,background-color] duration-200 ease-out will-change-transform"
           >
             {lobbyAvatarUrl && (
               <img
@@ -498,59 +507,49 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               />
             )}
 
-            <div className="relative z-10 flex min-w-0 max-w-[72%] flex-1 flex-col justify-between gap-3 sm:max-w-[75%]">
+            <div className="relative z-10 flex min-w-0 max-w-[74%] flex-1 flex-col justify-between gap-3 sm:max-w-[76%]">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                      isLight
-                        ? "bg-[#9FD9B3] text-[#062411]"
-                        : "bg-[#1B4230] text-[#A7F394]"
-                    }`}
+                    style={{
+                      backgroundColor: isLight ? "#BCE4CA" : "#1B4230",
+                      color: isLight ? "#0B2918" : "#A7F394",
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        isLight ? "bg-[#0B5723]" : "bg-[#A7F394]"
-                      }`}
+                      style={{ backgroundColor: isLight ? "#0E6B35" : "#4ADE80" }}
+                      className="h-1.5 w-1.5 rounded-full"
                     />
                     Arena Live
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold tabular-nums ${
-                      isLight ? "text-[#0F381D]" : "text-[#C8EAD5]"
-                    }`}
+                    style={{ color: isLight ? "#18472B" : "#C7DDD0" }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
                   >
-                    <Zap
-                      size={12}
-                      className={isLight ? "text-[#0B5723]" : "text-[#A7F394]"}
-                    />
+                    <Zap size={12} style={{ color: isLight ? "#0E6B35" : "#A7F394" }} />
                     {userEnergy}/{userMaxEnergy} Energy
                   </span>
                   {winStreak > 0 && (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        isLight
-                          ? "bg-[#FFDEA6] text-[#261900]"
-                          : "bg-[#302412] text-[#FFDF9E]"
-                      }`}
+                      style={{ backgroundColor: "#F5C542", color: "#1A1300" }}
+                      className="rounded-full px-2 py-0.5 text-[10px] font-bold"
                     >
                       {winStreak}W Streak
                     </span>
                   )}
                 </div>
                 <h2
-                  className={`mt-1.5 font-display text-2xl lg:text-3xl font-black uppercase italic tracking-tight ${
-                    isLight ? "text-[#062411]" : "text-[#E3FAEB]"
-                  }`}
+                  style={{ color: isLight ? "#0B2918" : "#FFFFFF" }}
+                  className="mt-1.5 font-display text-2xl lg:text-3xl font-black uppercase italic tracking-tight"
                 >
                   Duel Arena
                 </h2>
                 <p
-                  className={`mt-1 text-xs ${
-                    isLight ? "text-[#144225]" : "text-[#A3C9B2]"
-                  }`}
+                  style={{ color: isLight ? "#1F5234" : "#A5C5B2" }}
+                  className="mt-1 text-xs"
                 >
-                  Battle live players or test your squad against ranked bots.
+                  Battle live players online or challenge ranked bot rivals.
                 </p>
               </div>
 
@@ -560,14 +559,11 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   onClick={() =>
                     onOpenPvp ? onOpenPvp() : onNavigate("battle")
                   }
-                  style={
-                    isLight
-                      ? { backgroundColor: "#0B5723", color: "#FFFFFF" }
-                      : undefined
-                  }
-                  className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider shadow-sm hover:brightness-105 cursor-pointer transition-transform active:scale-[0.98] ${
-                    isLight ? "" : "bg-[#A7F394] text-[#0D2000]"
-                  }`}
+                  style={{
+                    backgroundColor: isLight ? "#0E6B35" : "#A7F394",
+                    color: isLight ? "#FFFFFF" : "#0D2000",
+                  }}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider shadow-sm hover:brightness-105 cursor-pointer transition-transform active:scale-[0.98]"
                 >
                   <Globe size={14} />
                   <span>Online PvP</span>
@@ -575,11 +571,11 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate("battle")}
-                  className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider cursor-pointer transition-transform active:scale-[0.98] ${
-                    isLight
-                      ? "bg-[#9FD9B3] text-[#062411] hover:bg-[#8ED0A5]"
-                      : "bg-[#1C3D2D] text-[#D2F8DF] hover:bg-[#234C38]"
-                  }`}
+                  style={{
+                    backgroundColor: isLight ? "#BCE4CA" : "#1C3D2D",
+                    color: isLight ? "#0B2918" : "#D2F8DF",
+                  }}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider hover:brightness-95 cursor-pointer transition-transform active:scale-[0.98]"
                 >
                   <Bot size={14} />
                   <span>Bot Rivals</span>
@@ -588,19 +584,19 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             </div>
           </section>
 
-          {/* SEASON EVENT — M3 Rose/Error Container */}
+          {/* SEASON EVENT */}
           <button
             ref={(el) => {
               scrollAnimRefs.current[2] = el;
             }}
             type="button"
             onClick={() => onNavigate("season")}
-            style={{ animationDelay: "120ms" }}
-            className={`bento-enter col-span-2 flex items-center justify-between gap-3 rounded-[20px] p-3.5 lg:p-5 text-left lg:col-span-4 cursor-pointer transition-[transform,opacity,background-color] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform ${
-              isLight
-                ? "bg-[#FFE0E0] hover:bg-[#FFD3D3]"
-                : "bg-[#3E1824] hover:bg-[#4B1D2C]"
-            }`}
+            style={{
+              animationDelay: "120ms",
+              backgroundColor: isLight ? "#FCE4E8" : "#2E151E",
+              color: isLight ? "#4A1221" : "#FCE6EC",
+            }}
+            className="bento-enter col-span-2 flex items-center justify-between gap-3 rounded-2xl p-4 lg:p-5 text-left lg:col-span-4 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
           >
             <div className="flex min-w-0 items-center gap-3">
               {seasonVillainUrl ? (
@@ -608,177 +604,151 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   src={seasonVillainUrl}
                   alt={seasonVillainName ?? "Season Boss"}
                   referrerPolicy="no-referrer"
-                  className="h-10 w-10 lg:h-14 lg:w-14 shrink-0 rounded-lg object-cover object-top"
+                  className="h-12 w-12 lg:h-14 lg:w-14 shrink-0 rounded-xl object-cover object-top"
                 />
               ) : (
                 <span
-                  className={`grid h-10 w-10 lg:h-14 lg:w-14 shrink-0 place-items-center rounded-lg ${
-                    isLight
-                      ? "bg-[#FFB4B2] text-[#410E0B]"
-                      : "bg-[#52212F] text-[#FFB2BE]"
-                  }`}
+                  style={{
+                    backgroundColor: isLight ? "#F7C6CF" : "#4A202E",
+                    color: isLight ? "#6E1A30" : "#FFB2BE",
+                  }}
+                  className="grid h-12 w-12 lg:h-14 lg:w-14 shrink-0 place-items-center rounded-xl"
                 >
                   <Skull size={18} />
                 </span>
               )}
               <div className="min-w-0">
                 <div
-                  className={`text-[10px] font-bold uppercase tracking-wider ${
-                    isLight ? "text-[#733330]" : "text-[#FFB2BE]"
-                  }`}
+                  style={{ color: isLight ? "#8C223D" : "#FFB2BE" }}
+                  className="text-[10px] font-bold uppercase tracking-wider"
                 >
                   {featuredEvent
                     ? `Season · ${featuredEvent.timeLeft} left`
                     : "Season Event"}
                 </div>
                 <div
-                  className={`mt-0.5 truncate text-sm lg:text-base font-bold ${
-                    isLight ? "text-[#410E0B]" : "text-[#FFD9DF]"
-                  }`}
+                  style={{ color: isLight ? "#3D0D1A" : "#FFFFFF" }}
+                  className="mt-0.5 truncate text-sm lg:text-base font-bold"
                 >
                   {seasonVillainName || featuredEvent?.title || "Active Season"}
                 </div>
                 <div
-                  className={`hidden sm:block mt-1 text-xs font-semibold ${
-                    isLight ? "text-[#733330]" : "text-[#FFB2BE]"
-                  }`}
+                  style={{ color: isLight ? "#6E1A30" : "#F2B8C6" }}
+                  className="mt-1 text-xs font-semibold"
                 >
                   Challenge Boss →
                 </div>
               </div>
             </div>
-            <span
-              className={`sm:hidden shrink-0 text-xs font-bold ${
-                isLight ? "text-[#733330]" : "text-[#FFB2BE]"
-              }`}
-            >
-              Fight →
-            </span>
           </button>
 
-          {/* YOUR VAULT — M3 Violet/Primary Container */}
+          {/* YOUR VAULT */}
           <button
             ref={(el) => {
               scrollAnimRefs.current[3] = el;
             }}
             type="button"
             onClick={() => onNavigate("collection")}
-            style={{ animationDelay: "170ms" }}
-            className={`bento-enter col-span-1 flex flex-col justify-between rounded-[20px] p-3.5 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity,background-color] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform ${
-              isLight
-                ? "bg-[#EFE6FF] hover:bg-[#E4D6FF]"
-                : "bg-[#2D2142] hover:bg-[#372952]"
-            }`}
+            style={{
+              animationDelay: "170ms",
+              backgroundColor: isLight ? "#ECE5FA" : "#241B36",
+              color: isLight ? "#241247" : "#EFE8F8",
+            }}
+            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
           >
             <div className="flex items-center justify-between gap-2">
               <span
-                className={`text-[10px] font-bold uppercase tracking-[0.14em] ${
-                  isLight ? "text-[#4F378B]" : "text-[#D8BFFF]"
-                }`}
+                style={{ color: isLight ? "#4E2E8C" : "#D8BFFF" }}
+                className="text-[10px] font-bold uppercase tracking-[0.14em]"
               >
                 Your Vault
               </span>
               <span
-                className={`rounded px-2 py-0.5 text-[10px] font-bold tabular-nums ${
-                  isLight
-                    ? "bg-[#D5C0FF] text-[#21005D]"
-                    : "bg-[#3D2F57] text-[#ECDCFF]"
-                }`}
+                style={{
+                  backgroundColor: isLight ? "#D7C9F5" : "#382A54",
+                  color: isLight ? "#241247" : "#EFE8F8",
+                }}
+                className="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
               >
                 RTG {vaultRating}
               </span>
             </div>
 
-            <div className="my-2 lg:my-4">
+            <div className="my-2.5 lg:my-4">
               <div
-                className={`text-2xl lg:text-3xl font-bold leading-none tabular-nums ${
-                  isLight ? "text-[#21005D]" : "text-[#F4EBFF]"
-                }`}
+                style={{ color: isLight ? "#1D0E3B" : "#FFFFFF" }}
+                className="text-2xl lg:text-3xl font-bold leading-none tabular-nums"
               >
                 {ownedCards.length}
                 <span
-                  className={`text-sm lg:text-base font-semibold ${
-                    isLight ? "text-[#4F378B]/70" : "text-[#D8BFFF]/65"
-                  }`}
+                  style={{ color: isLight ? "#5D4294" : "#B8A3DC" }}
+                  className="text-sm lg:text-base font-semibold"
                 >
                   /{cards.length}
                 </span>
               </div>
               <div
-                className={`mt-1 text-[11px] lg:text-xs ${
-                  isLight ? "text-[#4F378B]" : "text-[#D8BFFF]/80"
-                }`}
+                style={{ color: isLight ? "#4E2E8C" : "#CBBCE0" }}
+                className="mt-1 text-[11px] lg:text-xs"
               >
-                Owned cards
+                {cards.length > 0
+                  ? `${Math.round((ownedCards.length / cards.length) * 100)}% collected`
+                  : "Owned cards"}
               </div>
             </div>
 
             <span
-              className={`inline-flex items-center gap-1 text-xs font-bold ${
-                isLight ? "text-[#21005D]" : "text-[#ECDCFF]"
-              }`}
+              style={{ color: isLight ? "#241247" : "#EFE8F8" }}
+              className="inline-flex items-center gap-1 text-xs font-bold"
             >
-              <Layers
-                size={13}
-                className={isLight ? "text-[#4F378B]" : "text-[#D8BFFF]"}
-              />
+              <Layers size={13} style={{ color: isLight ? "#4E2E8C" : "#D8BFFF" }} />
               <span>Open Vault</span>
-              <ChevronRight
-                size={13}
-                className={isLight ? "text-[#4F378B]/80" : "text-[#D8BFFF]/80"}
-              />
+              <ChevronRight size={13} />
             </span>
           </button>
 
-          {/* PLAYER RANK — M3 Indigo/Secondary Container */}
+          {/* PLAYER RANK */}
           <button
             ref={(el) => {
               scrollAnimRefs.current[4] = el;
             }}
             type="button"
             onClick={() => onNavigate("profile")}
-            style={{ animationDelay: "210ms" }}
-            className={`bento-enter col-span-1 flex flex-col justify-between rounded-[20px] p-3.5 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity,background-color] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform ${
-              isLight
-                ? "bg-[#DCE7FF] hover:bg-[#CEDDFF]"
-                : "bg-[#192A45] hover:bg-[#203657]"
-            }`}
+            style={{
+              animationDelay: "210ms",
+              backgroundColor: isLight ? "#DFEAFA" : "#162438",
+              color: isLight ? "#0C2142" : "#E8EFFA",
+            }}
+            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
           >
             <div className="flex items-center justify-between gap-2">
               <span
-                className={`text-[10px] font-bold uppercase tracking-[0.14em] ${
-                  isLight ? "text-[#2F4B7A]" : "text-[#B2C8FF]"
-                }`}
+                style={{ color: isLight ? "#22457A" : "#B2C8FF" }}
+                className="text-[10px] font-bold uppercase tracking-[0.14em]"
               >
                 {rankName || "Player Rank"}
               </span>
-              <Crown
-                size={14}
-                className={isLight ? "text-[#7A5900]" : "text-[#FFDF9E]"}
-              />
+              <Crown size={14} style={{ color: isLight ? "#8A6200" : "#FFDF9E" }} />
             </div>
 
-            <div className="my-2 lg:my-4">
+            <div className="my-2.5 lg:my-4">
               <div className="flex items-baseline justify-between">
                 <span
-                  className={`text-2xl lg:text-3xl font-bold leading-none tabular-nums ${
-                    isLight ? "text-[#001B3E]" : "text-[#EEF3FF]"
-                  }`}
+                  style={{ color: isLight ? "#081936" : "#FFFFFF" }}
+                  className="text-2xl lg:text-3xl font-bold leading-none tabular-nums"
                 >
                   Lv.{level}
                 </span>
                 <span
-                  className={`text-xs font-bold tabular-nums ${
-                    isLight ? "text-[#2F4B7A]" : "text-[#B2C8FF]"
-                  }`}
+                  style={{ color: isLight ? "#22457A" : "#B2C8FF" }}
+                  className="text-xs font-bold tabular-nums"
                 >
                   {clampedXp}%
                 </span>
               </div>
               <div
-                className={`mt-1 truncate text-[11px] lg:text-xs ${
-                  isLight ? "text-[#2F4B7A]" : "text-[#B2C8FF]/80"
-                }`}
+                style={{ color: isLight ? "#2B4D82" : "#A9C1E0" }}
+                className="mt-1 truncate text-[11px] lg:text-xs"
               >
                 {playerName}
               </div>
@@ -786,156 +756,130 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
 
             <div>
               <div
-                className={`h-2 w-full overflow-hidden rounded-full ${
-                  isLight ? "bg-[#B8CDFF]" : "bg-[#293D5E]"
-                }`}
+                style={{ backgroundColor: isLight ? "#C1D6F5" : "#263B59" }}
+                className="h-2 w-full overflow-hidden rounded-full"
               >
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    isLight ? "bg-[#2F4B7A]" : "bg-[#B2C8FF]"
-                  }`}
-                  style={{ width: `${clampedXp}%` }}
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${clampedXp}%`,
+                    backgroundColor: isLight ? "#22457A" : "#93B8FF",
+                  }}
                 />
               </div>
               <div
-                className={`mt-1 text-[10px] lg:mt-1.5 lg:text-[11px] ${
-                  isLight ? "text-[#2F4B7A]" : "text-[#B2C8FF]/80"
-                }`}
+                style={{ color: isLight ? "#22457A" : "#A9C1E0" }}
+                className="mt-1 text-[10px] lg:mt-1.5 lg:text-[11px]"
               >
                 {100 - clampedXp}% to Lv.{level + 1}
               </div>
             </div>
           </button>
 
-          {/* BOOSTER PACKS — M3 Amber/Tertiary Container */}
+          {/* BOOSTER PACKS — Gold Card */}
           <button
             ref={(el) => {
               scrollAnimRefs.current[5] = el;
             }}
             type="button"
             onClick={() => onNavigate("shop")}
-            style={{ animationDelay: "250ms" }}
-            className={`bento-enter col-span-1 flex flex-col justify-between rounded-[20px] p-3.5 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity,background-color] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform ${
-              isLight
-                ? "bg-[#FFE7BF] hover:bg-[#FFDBA1]"
-                : "bg-[#342611] hover:bg-[#413016]"
-            }`}
+            style={{
+              animationDelay: "250ms",
+              backgroundColor: "#F2C349",
+              color: "#1C1400",
+            }}
+            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 lg:gap-2">
-                <Package
-                  size={14}
-                  className={isLight ? "text-[#614000]" : "text-[#FFDF9E]"}
-                />
+                <Package size={15} style={{ color: "#1C1400" }} />
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em] ${
-                    isLight ? "text-[#614000]" : "text-[#F6C86E]"
-                  }`}
+                  style={{ color: "#362700" }}
+                  className="text-[10px] font-black uppercase tracking-[0.14em]"
                 >
-                  Packs
+                  Booster Packs
                 </span>
               </div>
               {heldPacksCount > 0 && (
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                    isLight
-                      ? "bg-[#F5CA7E] text-[#261900]"
-                      : "bg-[#47361C] text-[#FFDF9E]"
-                  }`}
+                  style={{ backgroundColor: "#1C1400", color: "#F2C349" }}
+                  className="rounded-full px-2 py-0.5 text-[10px] font-bold"
                 >
                   {heldPacksCount} Held
                 </span>
               )}
             </div>
 
-            <div className="my-2 lg:my-3 flex flex-wrap items-center gap-1">
+            <div className="my-2.5 lg:my-3 flex flex-wrap items-center gap-1">
               {packs.length > 0 ? (
-                packs.slice(0, 2).map((p) => (
+                packs.slice(0, 3).map((p) => (
                   <span
                     key={p.id}
-                    className={`rounded px-1.5 py-0.5 text-[10px] lg:px-2 lg:py-1 lg:text-[11px] font-semibold ${
-                      isLight
-                        ? "bg-[#F5CA7E] text-[#261900]"
-                        : "bg-[#403019] text-[#FFDF9E]"
-                    }`}
+                    style={{ backgroundColor: "rgba(28,20,0,0.13)", color: "#1C1400" }}
+                    className="rounded-full px-2 py-0.5 text-[10px] lg:text-[11px] font-bold"
                   >
                     {p.tier} · {p.price}G
                   </span>
                 ))
               ) : (
-                <span
-                  className={`text-[11px] lg:text-xs ${
-                    isLight ? "text-[#614000]" : "text-[#F6C86E]/80"
-                  }`}
-                >
-                  Packs in Market
+                <span style={{ color: "#362700" }} className="text-[11px] lg:text-xs font-bold">
+                  Browse packs in Market
                 </span>
               )}
             </div>
 
             <div>
               <div className="mb-1 flex items-center justify-between text-[10px] lg:text-[11px]">
-                <span
-                  className={isLight ? "text-[#614000]" : "text-[#F6C86E]/80"}
-                >
-                  Pity
+                <span style={{ color: "#362700" }} className="font-bold">
+                  Pity Progress
                 </span>
-                <span
-                  className={`font-bold tabular-nums ${
-                    isLight ? "text-[#261900]" : "text-[#FFDF9E]"
-                  }`}
-                >
+                <span style={{ color: "#1C1400" }} className="font-black tabular-nums">
                   {packPityCounter}/{pityTarget}
                 </span>
               </div>
               <div
-                className={`h-2 w-full overflow-hidden rounded-full ${
-                  isLight ? "bg-[#F0C16F]" : "bg-[#47361C]"
-                }`}
+                style={{ backgroundColor: "rgba(28,20,0,0.2)" }}
+                className="h-2 w-full overflow-hidden rounded-full"
               >
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    isLight ? "bg-[#614000]" : "bg-[#FFDF9E]"
-                  }`}
-                  style={{ width: `${pityPct}%` }}
+                  style={{
+                    width: `${pityPct}%`,
+                    backgroundColor: "#1C1400",
+                  }}
+                  className="h-full rounded-full transition-all duration-500"
                 />
               </div>
             </div>
           </button>
 
-          {/* DAILY CONTRACTS — M3 Olive/Lime Container */}
+          {/* DAILY CONTRACTS */}
           <button
             ref={(el) => {
               scrollAnimRefs.current[6] = el;
             }}
             type="button"
             onClick={() => setContractsOpen(true)}
-            style={{ animationDelay: "290ms" }}
-            className={`bento-enter col-span-1 flex flex-col justify-between rounded-[20px] p-3.5 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity,background-color] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform ${
-              isLight
-                ? "bg-[#E3F5D0] hover:bg-[#D5EEBC]"
-                : "bg-[#1D2F19] hover:bg-[#253B20]"
-            }`}
+            style={{
+              animationDelay: "290ms",
+              backgroundColor: isLight ? "#E2F2D5" : "#1C2918",
+              color: isLight ? "#14260B" : "#E8F0E4",
+            }}
+            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
           >
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 lg:gap-2">
-                <Flame
-                  size={14}
-                  className={isLight ? "text-[#9A4500]" : "text-[#FFB784]"}
-                />
+                <Flame size={14} style={{ color: isLight ? "#B55200" : "#FFB784" }} />
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em] ${
-                    isLight ? "text-[#354E1F]" : "text-[#B8EA8F]"
-                  }`}
+                  style={{ color: isLight ? "#2E4F1E" : "#B8EA8F" }}
+                  className="text-[10px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em]"
                 >
-                  Contracts
+                  Daily Contracts
                 </span>
               </div>
               {contractSummary && (
                 <span
-                  className={`hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold ${
-                    isLight ? "text-[#354E1F]" : "text-[#B8EA8F]/80"
-                  }`}
+                  style={{ color: isLight ? "#2E4F1E" : "#B8EA8F" }}
+                  className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold"
                 >
                   <Clock size={11} />
                   {contractSummary.resetIn}
@@ -943,35 +887,41 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               )}
             </div>
 
-            <div className="my-2 lg:my-3 flex items-baseline justify-between">
-              <div
-                className={`text-sm lg:text-lg font-bold ${
-                  isLight ? "text-[#112005]" : "text-[#E6FAD4]"
-                }`}
-              >
-                {contractSummary && contractSummary.claimable > 0
-                  ? `${contractSummary.claimable} Ready`
-                  : "Daily"}
+            <div className="my-2 lg:my-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <div
+                  style={{ color: isLight ? "#102107" : "#FFFFFF" }}
+                  className="text-sm lg:text-base font-bold"
+                >
+                  {contractSummary && contractSummary.claimable > 0
+                    ? `${contractSummary.claimable} Ready to Claim`
+                    : "Today's Goal"}
+                </div>
+                <span
+                  style={{ color: isLight ? "#265211" : "#B8EA8F" }}
+                  className="text-xs lg:text-sm font-bold tabular-nums shrink-0"
+                >
+                  {doneContracts}/{totalContracts || "—"}
+                </span>
               </div>
-              <span
-                className={`text-xs lg:text-sm font-bold tabular-nums ${
-                  isLight ? "text-[#29500C]" : "text-[#B8EA8F]"
-                }`}
+              <p
+                style={{ color: isLight ? "#2E4F1E" : "#B8EA8F" }}
+                className="mt-1 line-clamp-2 text-[11px] leading-snug opacity-90"
               >
-                {doneContracts}/{totalContracts || "—"}
-              </span>
+                {contractSummary?.nextTask || "Tap to view daily objectives"}
+              </p>
             </div>
 
             <div
-              className={`h-2 w-full overflow-hidden rounded-full ${
-                isLight ? "bg-[#C2E2A4]" : "bg-[#2D4227]"
-              }`}
+              style={{ backgroundColor: isLight ? "#C4E0B0" : "#2D4227" }}
+              className="h-2 w-full overflow-hidden rounded-full"
             >
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  isLight ? "bg-[#354E1F]" : "bg-[#B8EA8F]"
-                }`}
-                style={{ width: `${contractPct}%` }}
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${contractPct}%`,
+                  backgroundColor: isLight ? "#265211" : "#B8EA8F",
+                }}
               />
             </div>
           </button>

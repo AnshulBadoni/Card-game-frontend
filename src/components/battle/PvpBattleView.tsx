@@ -23,6 +23,8 @@ import { GameCard } from "../GameCard";
 interface PvpBattleViewProps {
   ownedCards: Performer[];
   fullCatalog: Performer[];
+  playerName?: string;
+  playerAvatarUrl?: string;
   onUserUpdated: (user: UserProfile, toastMsg?: string) => void;
   onExit: () => void;
   onGoToShop: () => void;
@@ -106,7 +108,9 @@ function buildSimulatedPvpMatch(
   ownedCards: Performer[],
   fullCatalog: Performer[],
   selectedIds: string[],
-  deckSize: number
+  deckSize: number,
+  playerName?: string,
+  playerAvatarUrl?: string
 ): PvpMatchState {
   const count = deckSize > 0 ? deckSize : mode === "quick_duel" ? 5 : 3;
   const sourcePool = mode === "draft" ? fullCatalog : ownedCards.length >= count ? ownedCards : fullCatalog;
@@ -148,8 +152,10 @@ function buildSimulatedPvpMatch(
     turnPhase: "pick_lead",
     isMyTurn: true,
     pendingAttribute: null,
-    playerName: "You",
+    playerName: playerName || "You",
+    playerAvatarUrl,
     opponentName: fakeName,
+    opponentAvatarUrl: chosenOpp[0]?.portraitUrl,
     playerScore: 0,
     opponentScore: 0,
     playerDeck: chosenPlayer,
@@ -171,6 +177,8 @@ function buildSimulatedPvpMatch(
 export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   ownedCards,
   fullCatalog,
+  playerName,
+  playerAvatarUrl,
   onUserUpdated,
   onExit,
   onGoToShop,
@@ -188,11 +196,13 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const [showLog, setShowLog] = useState(false);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [clashModal, setClashModal] = useState<PvpRoundResult | null>(null);
+  const [showVersus, setShowVersus] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(45);
   const [queueSecondsLeft, setQueueSecondsLeft] = useState<number>(120);
 
   const lastSeenRoundRef = useRef<number>(0);
   const rewardedAppliedRef = useRef<boolean>(false);
+  const versusShownForIdRef = useRef<string | null>(null);
   const botMatchTimerRef = useRef<number | null>(null);
   const simOppLeadCardRef = useRef<Performer | null>(null);
 
@@ -248,6 +258,16 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     return () => window.clearInterval(id);
   }, [match?.id, match?.status, match?.turnDeadline]);
 
+  // Show Versus splash once when a PvP match starts (Round 1 active)
+  useEffect(() => {
+    if (!match || match.status !== "active" || match.currentRound !== 1) return;
+    if (versusShownForIdRef.current === match.id) return;
+    versusShownForIdRef.current = match.id;
+    setShowVersus(true);
+    const id = window.setTimeout(() => setShowVersus(false), 2600);
+    return () => window.clearTimeout(id);
+  }, [match?.id, match?.status, match?.currentRound]);
+
   // 2-minute Quick Match timer + realistic player-bot fallback if no real player joins
   useEffect(() => {
     if (!match || match.status !== "waiting" || match.isPrivate) {
@@ -268,7 +288,9 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
               ownedCards,
               fullCatalog,
               selectedIds,
-              modeCfg.deckSize
+              modeCfg.deckSize,
+              playerName,
+              playerAvatarUrl
             )
           );
         }
@@ -276,7 +298,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [match?.id, match?.status, match?.isPrivate, mode, ownedCards, fullCatalog, selectedIds, modeCfg.deckSize]);
+  }, [match?.id, match?.status, match?.isPrivate, mode, ownedCards, fullCatalog, selectedIds, modeCfg.deckSize, playerName, playerAvatarUrl]);
 
   // When it's the simulated PvP bot's turn to lead, bot picks a card & attribute after a short delay
   useEffect(() => {
@@ -1081,6 +1103,78 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* PvP Versus Splash Screen with Both Avatars */}
+        {showVersus && (
+          <div
+            onClick={() => setShowVersus(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="PvP Matchup"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md cursor-pointer"
+          >
+            <div className="w-full max-w-2xl text-center">
+              <div className="text-[11px] font-black uppercase tracking-[0.26em] text-[var(--accent)]">
+                Online PvP · {PVP_MODES.find((m) => m.id === match.mode)?.title ?? match.mode}
+              </div>
+
+              <div className="mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4 sm:gap-8">
+                {/* Player */}
+                <div className="flex flex-col items-center gap-3">
+                  <div className="h-28 w-28 overflow-hidden rounded-2xl border-2 border-[var(--accent)] bg-[#14161a] shadow-2xl sm:h-36 sm:w-36">
+                    {match.playerAvatarUrl || playerAvatarUrl ? (
+                      <img
+                        src={match.playerAvatarUrl || playerAvatarUrl}
+                        alt={match.playerName}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <span className="grid h-full w-full place-items-center font-display text-4xl font-black text-[var(--accent)]">
+                        {(match.playerName || playerName || "Y").slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-w-full truncate font-display text-lg font-black uppercase italic text-white sm:text-2xl">
+                    {match.playerName || playerName || "You"}
+                  </div>
+                </div>
+
+                {/* VS */}
+                <div className="flex flex-col items-center">
+                  <span className="font-display text-4xl font-black italic tracking-tighter text-[var(--accent)] sm:text-5xl">
+                    VS
+                  </span>
+                </div>
+
+                {/* Opponent */}
+                <div className="flex flex-col items-center gap-3">
+                  <div className="h-28 w-28 overflow-hidden rounded-2xl border-2 border-rose-500 bg-[#14161a] shadow-2xl sm:h-36 sm:w-36">
+                    {match.opponentAvatarUrl || match.opponentDeck[0]?.portraitUrl ? (
+                      <img
+                        src={match.opponentAvatarUrl || match.opponentDeck[0]?.portraitUrl}
+                        alt={match.opponentName}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <span className="grid h-full w-full place-items-center font-display text-4xl font-black text-rose-400">
+                        {match.opponentName.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-w-full truncate font-display text-lg font-black uppercase italic text-white sm:text-2xl">
+                    {match.opponentName}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-7 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                Tap anywhere to enter arena
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Round Clash Result Modal */}
         {clashModal && (

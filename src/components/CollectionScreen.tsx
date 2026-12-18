@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Award,
   Check,
+  ChevronLeft,
   ChevronRight,
   Lock,
   Plus,
@@ -1185,19 +1186,26 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                   <div className="flex-1 min-h-0 lg:overflow-y-auto px-0 md:px-4 py-3 sm:py-4">
                     {showScenesView ? (
                       <div className="space-y-4">
-                        {ownedCards.length === 0 ? (
-                          <div className="mx-3 border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400">
-                            Own at least one card to view your Model Gallery.
+                        {allCatalogCards.length === 0 ? (
+                          <div className="mx-3 rounded-2xl border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400">
+                            No models available in gallery.
                           </div>
                         ) : (
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 px-3 md:px-0">
-                            {ownedCards.map((cardItem) => {
-                              const progChar = sceneGallery.find(
-                                (c) => c.cardId === cardItem.id
-                              );
-                              const clipCount =
-                                (progChar?.scenes.filter((s) => s.unlocked).length ?? 0) +
-                                Array.from(
+                            {[...allCatalogCards]
+                              .sort((a, b) => {
+                                const aOwned = ownedCardIdSet.has(a.id) ? 1 : 0;
+                                const bOwned = ownedCardIdSet.has(b.id) ? 1 : 0;
+                                return bOwned - aOwned;
+                              })
+                              .map((cardItem) => {
+                                const isOwned = ownedCardIdSet.has(cardItem.id);
+                                const progChar = sceneGallery.find(
+                                  (c) => c.cardId === cardItem.id
+                                );
+                                const cardLv = cardItem.cardLevel ?? 1;
+                                const progScenes = progChar?.scenes ?? [];
+                                const rawVideos = Array.from(
                                   new Set(
                                     [
                                       cardItem.winVideoUrl,
@@ -1206,39 +1214,70 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                                       ...(cardItem.loseVideoUrls ?? []),
                                     ].filter(Boolean)
                                   )
-                                ).length;
-                              return (
-                                <button
-                                  key={cardItem.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveClipIdx(0);
-                                    setGalleryChar(cardItem);
-                                  }}
-                                  className={`group relative overflow-hidden border border-[#252830] bg-[#101216] text-left transition hover:border-[var(--accent)] cursor-pointer ${CUT_SM}`}
-                                >
-                                  <div className="aspect-[3/4] w-full overflow-hidden bg-[#15171c]">
-                                    <img
-                                      src={cardItem.portraitUrl}
-                                      alt={cardItem.name}
-                                      referrerPolicy="no-referrer"
-                                      className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-105"
-                                    />
-                                  </div>
-                                  <span className="absolute right-2 top-2 rounded bg-[#0b0c0e]/90 px-2 py-0.5 text-[10px] font-black text-[var(--accent)]">
-                                    {clipCount > 0 ? `${clipCount} Clips` : "Portrait"}
-                                  </span>
-                                  <div className="border-t border-[#252830] p-2.5">
-                                    <div className="truncate font-display text-sm font-black italic uppercase text-white">
-                                      {cardItem.name}
+                                );
+                                const unlockedScenesCount =
+                                  progScenes.length > 0
+                                    ? progScenes.filter((s) => s.unlocked).length
+                                    : rawVideos.filter((_, i) => cardLv >= i + 2).length;
+                                const totalScenesCount =
+                                  progScenes.length > 0 ? progScenes.length : rawVideos.length;
+
+                                return (
+                                  <button
+                                    key={cardItem.id}
+                                    type="button"
+                                    disabled={!isOwned}
+                                    onClick={() => {
+                                      if (!isOwned) return;
+                                      setActiveClipIdx(0);
+                                      setGalleryChar(cardItem);
+                                    }}
+                                    className={`group relative overflow-hidden rounded-2xl bg-[#101216] text-left transition-all ${
+                                      isOwned
+                                        ? "cursor-pointer hover:-translate-y-0.5 hover:ring-2 hover:ring-[var(--accent)]"
+                                        : "cursor-not-allowed grayscale opacity-45"
+                                    }`}
+                                  >
+                                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#15171c]">
+                                      <img
+                                        src={cardItem.portraitUrl}
+                                        alt={cardItem.name}
+                                        referrerPolicy="no-referrer"
+                                        className={`h-full w-full object-cover object-top transition duration-300 ${
+                                          isOwned ? "group-hover:scale-105" : ""
+                                        }`}
+                                      />
+                                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+
+                                      {!isOwned ? (
+                                        <span className="absolute inset-0 grid place-items-center bg-black/35">
+                                          <span className="flex items-center gap-1.5 rounded-full bg-black/80 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-zinc-200">
+                                            <Lock className="h-3.5 w-3.5 text-amber-400" />
+                                            Locked
+                                          </span>
+                                        </span>
+                                      ) : (
+                                        <span className="absolute right-2.5 top-2.5 rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-black text-[var(--accent)] backdrop-blur-sm">
+                                          {totalScenesCount > 0
+                                            ? `${unlockedScenesCount}/${totalScenesCount} Scenes`
+                                            : "Portrait"}
+                                        </span>
+                                      )}
+
+                                      <div className="absolute inset-x-0 bottom-0 p-3">
+                                        <div className="truncate font-display text-sm font-black italic uppercase text-white">
+                                          {cardItem.name}
+                                        </div>
+                                        <div className="mt-0.5 text-[10px] font-bold text-zinc-300">
+                                          {isOwned
+                                            ? `${cardItem.rarity} · Lv.${cardLv}`
+                                            : `${cardItem.rarity} · Own card to unlock`}
+                                        </div>
+                                      </div>
                                     </div>
-                                    <div className="text-[10px] font-bold text-[#8e95a2]">
-                                      {cardItem.rarity} · Lv.{cardItem.cardLevel ?? 1}
-                                    </div>
-                                  </div>
-                                </button>
-                              );
-                            })}
+                                  </button>
+                                );
+                              })}
                           </div>
                         )}
                       </div>
@@ -1537,6 +1576,10 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                             prev ? { ...prev, stars: res.stars } : null
                           );
                           await onRefreshData?.();
+                      api.progression
+                        .getScenes()
+                        .then((scenesRes) => setSceneGallery(scenesRes.characters))
+                        .catch(() => {});
                         } catch {
                           // handled by toast/state
                         } finally {
@@ -1600,6 +1643,10 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                         unlockedSceneIds: res.unlockedSceneIds,
                       });
                       await onRefreshData?.();
+                      api.progression
+                        .getScenes()
+                        .then((scenesRes) => setSceneGallery(scenesRes.characters))
+                        .catch(() => {});
                     } catch (err) {
                       setUpgradeCardError(
                         err instanceof Error ? err.message : "Upgrade failed"
@@ -1909,10 +1956,9 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
       {/* ── Character Model Gallery Modal ── */}
       {galleryChar && (() => {
         const progChar = sceneGallery.find((c) => c.cardId === galleryChar.id);
-        const unlockedProgClips = (progChar?.scenes ?? [])
-          .filter((s) => s.unlocked && s.assetUrl)
-          .map((s) => ({ label: s.name, url: s.assetUrl!, isVideo: true }));
-        const cardVideoClips = Array.from(
+        const cardLv = galleryChar.cardLevel ?? 1;
+        const progScenes = progChar?.scenes ?? [];
+        const rawVideoUrls = Array.from(
           new Set(
             [
               galleryChar.winVideoUrl,
@@ -1921,26 +1967,64 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               ...(galleryChar.loseVideoUrls ?? []),
             ].filter((u): u is string => Boolean(u))
           )
-        ).map((url, idx) => ({ label: `Clip ${idx + 1}`, url, isVideo: true }));
-        const clips = [
-          { label: "Portrait", url: galleryChar.portraitUrl, isVideo: false },
-          ...cardVideoClips,
-          ...unlockedProgClips,
+        );
+
+        type GalleryEntry = {
+          label: string;
+          url: string | null;
+          isVideo: boolean;
+          unlocked: boolean;
+          requiredLevel: number;
+        };
+
+        const sceneEntries: GalleryEntry[] =
+          progScenes.length > 0
+            ? progScenes.map((s) => ({
+                label: s.name,
+                url: s.unlocked ? s.assetUrl : null,
+                isVideo: true,
+                unlocked: Boolean(s.unlocked && s.assetUrl),
+                requiredLevel: s.requiredCardLevel,
+              }))
+            : rawVideoUrls.map((url, idx) => {
+                const req = idx + 2;
+                const unlocked = cardLv >= req;
+                return {
+                  label: `Scene ${idx + 1}`,
+                  url: unlocked ? url : null,
+                  isVideo: true,
+                  unlocked,
+                  requiredLevel: req,
+                };
+              });
+
+        const entries: GalleryEntry[] = [
+          {
+            label: "Portrait",
+            url: galleryChar.portraitUrl,
+            isVideo: false,
+            unlocked: true,
+            requiredLevel: 1,
+          },
+          ...sceneEntries,
         ];
-        const currentClip = clips[activeClipIdx] ?? clips[0];
+        const unlockedEntries = entries.filter((e) => e.unlocked && e.url);
+        const safeIdx = Math.min(activeClipIdx, Math.max(0, unlockedEntries.length - 1));
+        const currentClip = unlockedEntries[safeIdx] ?? unlockedEntries[0];
+
         return (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
             onClick={() => setGalleryChar(null)}
           >
             <div
-              className={`w-full max-w-lg border border-[#252830] bg-[#15171c] p-4 text-white space-y-3 ${CUT}`}
+              className="w-full max-w-lg rounded-3xl bg-[#14161c] p-4 text-white space-y-3 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)]">
-                    {galleryChar.rarity} · Card Lv.{galleryChar.cardLevel ?? 1}
+                    {galleryChar.rarity} · Card Lv.{cardLv} · {unlockedEntries.length}/{entries.length} Unlocked
                   </div>
                   <h3 className="font-display text-lg font-black italic uppercase">
                     {galleryChar.name}
@@ -1949,14 +2033,14 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setGalleryChar(null)}
-                  className="h-8 w-8 grid place-items-center border border-[#252830] bg-[#101216] text-zinc-400 hover:text-white cursor-pointer"
+                  className="h-8 w-8 grid place-items-center rounded-full bg-[#1f222b] text-zinc-300 hover:text-white cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="overflow-hidden border border-[#252830] bg-black aspect-[3/4] max-h-[55vh] mx-auto flex items-center justify-center">
-                {currentClip.isVideo ? (
+              <div className="relative overflow-hidden rounded-2xl bg-black aspect-[3/4] max-h-[54vh] mx-auto flex items-center justify-center">
+                {currentClip?.isVideo && currentClip.url ? (
                   <video
                     key={currentClip.url}
                     src={currentClip.url}
@@ -1967,32 +2051,78 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                   />
                 ) : (
                   <img
-                    src={currentClip.url}
+                    src={currentClip?.url ?? galleryChar.portraitUrl}
                     alt={galleryChar.name}
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover object-top"
                   />
                 )}
+
+                {unlockedEntries.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveClipIdx(
+                          (safeIdx - 1 + unlockedEntries.length) % unlockedEntries.length
+                        )
+                      }
+                      aria-label="Previous clip"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveClipIdx((safeIdx + 1) % unlockedEntries.length)
+                      }
+                      aria-label="Next clip"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85 cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
               </div>
 
-              {clips.length > 1 && (
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {clips.map((clip, idx) => (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {entries.map((entry, idx) => {
+                  const unlockedIdx = entry.unlocked
+                    ? unlockedEntries.findIndex(
+                        (u) => u.label === entry.label && u.url === entry.url
+                      )
+                    : -1;
+                  const isActive = entry.unlocked && unlockedIdx === safeIdx;
+                  return (
                     <button
-                      key={`${clip.label}-${idx}`}
+                      key={`${entry.label}-${idx}`}
                       type="button"
-                      onClick={() => setActiveClipIdx(idx)}
-                      className={`shrink-0 px-3 py-1.5 text-[11px] font-black uppercase border cursor-pointer ${
-                        idx === activeClipIdx
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                          : "border-[#252830] bg-[#101216] text-zinc-300"
+                      disabled={!entry.unlocked}
+                      onClick={() => {
+                        if (entry.unlocked && unlockedIdx >= 0) {
+                          setActiveClipIdx(unlockedIdx);
+                        }
+                      }}
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase transition ${
+                        !entry.unlocked
+                          ? "bg-[#1a1c23] text-zinc-500 grayscale opacity-60 cursor-not-allowed"
+                          : isActive
+                          ? "bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+                          : "bg-[#1f222b] text-zinc-200 hover:bg-[#2a2e3a] cursor-pointer"
                       }`}
                     >
-                      {clip.label}
+                      {!entry.unlocked && <Lock className="h-3 w-3 text-amber-400" />}
+                      <span>{entry.label}</span>
+                      {!entry.unlocked && (
+                        <span className="text-[9px] text-amber-300/90">
+                          Lv.{entry.requiredLevel}
+                        </span>
+                      )}
                     </button>
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
           </div>
         );

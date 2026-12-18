@@ -910,6 +910,8 @@ export const App: React.FC = () => {
           ownedCards={ownedCards}
           fullCatalog={cards}
           bots={bots}
+          playerName={user.username}
+          playerAvatarUrl={resolveMediaUrl(currentAvatar?.imageUrl) || undefined}
           playerCoins={user.coins}
           playerLevel={user.level}
           playerXpPct={user.xpPct}

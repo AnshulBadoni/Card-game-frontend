@@ -24,6 +24,8 @@ interface BattlePageProps {
   ownedCards: Performer[];
   fullCatalog: Performer[];
   bots: BotOpponent[];
+  playerName?: string;
+  playerAvatarUrl?: string;
   playerCoins?: number;
   playerLevel?: number;
   playerXpPct?: number;
@@ -812,6 +814,8 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   ownedCards,
   fullCatalog,
   bots,
+  playerName,
+  playerAvatarUrl,
   playerCoins = 0,
   playerLevel = 1,
   playerXpPct = 0,
@@ -1223,6 +1227,8 @@ export const BattlePage: React.FC<BattlePageProps> = ({
       <PvpBattleView
         ownedCards={ownedCards}
         fullCatalog={fullCatalog}
+        playerName={playerName}
+        playerAvatarUrl={playerAvatarUrl}
         onUserUpdated={onUserUpdated}
         onExit={() => setPvpOpen(false)}
         onGoToShop={() => {
