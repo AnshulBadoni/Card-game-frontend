@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Home,
   Layers,
+  LayoutGrid,
   LogOut,
   Mail,
   Moon,
@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Store,
   Sun,
+  Swords,
   User,
   Zap,
   type LucideIcon,
@@ -99,13 +100,11 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
   const userShards = player.shards ?? 0;
 
   const navTabs: NavTab[] = [
-    { label: "Home", mobileLabel: "Home", screen: "dashboard", icon: Home },
-    { label: "Profile", mobileLabel: "Profile", screen: "profile", icon: User },
-    // { label: "Gang Mode", mobileLabel: "Gang", screen: "gang", icon: Users, isNew: true },
-    // { label: "Battle", mobileLabel: "Battle", screen: "battle", icon: Swords },
-    // { label: "Stories", mobileLabel: "Stories", screen: "stories", icon: BookOpen },
-    { label: "My Cards", mobileLabel: "Cards", screen: "collection", icon: Layers },
+    { label: "Home", mobileLabel: "Home", screen: "dashboard", icon: LayoutGrid },
+    { label: "Battle", mobileLabel: "Battle", screen: "battle", icon: Swords },
+    { label: "Cards", mobileLabel: "Cards", screen: "collection", icon: Layers },
     { label: "Market", mobileLabel: "Market", screen: "shop", icon: Store },
+    { label: "Profile", mobileLabel: "Profile", screen: "profile", icon: User },
     ...(isAdmin
       ? [{ label: "Extras", mobileLabel: "Extras", screen: "admin" as ActiveScreen, icon: ShieldCheck }]
       : []),
@@ -113,8 +112,8 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
 
   return (
     <>
-      {/* ===== TOP HUD - single row on all sizes ===== */}
-      <header className="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] sm:gap-3 sm:px-5">
+      {/* ===== TOP HUD - desktop only (removed on mobile) ===== */}
+      <header className="sticky top-0 z-30 hidden lg:flex h-14 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] sm:gap-3 sm:px-5">
         {/* Left: player */}
         <button
           type="button"
@@ -299,6 +298,17 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
                   <span className="h-2.5 w-2.5 rotate-45 bg-[#4e79b9]" />
                   {userShards} Shards
                 </div>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    go(activeScreen === "bento" ? "dashboard" : "bento");
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left font-display text-[13px] font-semibold uppercase italic text-[var(--accent)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <Layers className="h-4 w-4" />
+                  {activeScreen === "bento" ? "Classic Home" : "Bento TCG Home"}
+                </button>
                 {onToggleColorMode && (
                   <button role="menuitem" onClick={() => { onToggleColorMode(); setMenuOpen(false); }}
                     className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left font-display text-[13px] font-semibold uppercase italic hover:bg-[var(--bg-hover)] cursor-pointer">
@@ -332,13 +342,15 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
       >
         <div className="flex items-stretch overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {navTabs.map((tab) => {
-            const active = activeScreen === tab.screen;
+            const mobileTarget: ActiveScreen =
+              tab.screen === "dashboard" ? "bento" : tab.screen;
+            const active = activeScreen === mobileTarget;
             const Icon = tab.icon;
             return (
               <button
                 key={tab.screen}
                 type="button"
-                onClick={() => go(tab.screen)}
+                onClick={() => go(mobileTarget)}
                 aria-current={active ? "page" : undefined}
                 aria-label={tab.label}
                 className={`relative flex min-w-[62px] flex-1 flex-col items-center justify-center gap-1 px-1 pb-2 pt-2.5 cursor-pointer ${focus} ${

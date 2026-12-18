@@ -142,6 +142,21 @@ html.light-mode [class*="text-[#d"] {
   color: #0f172a !important;
 }
 
+/* Keep GameCard dark inside .keep-card-dark even when light mode is active */
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="bg-[#1"] { background-color: #17181c !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="bg-[#0"] { background-color: #101114 !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="bg-[#2"] { background-color: #202228 !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark .text-white { color: #ffffff !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="text-[#e"],
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="text-[#f"],
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="text-[#d"] { color: #eeeeef !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="text-[#9"],
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="text-[#8"],
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark .text-zinc-300,
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark .text-zinc-400 { color: #9ca3af !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="border-[#2"] { border-color: #292a30 !important; }
+html.light-mode .keep-card-dark.keep-card-dark.keep-card-dark [class*="border-[#3"] { border-color: #3b3c42 !important; }
+
 html.light-mode .text-zinc-300,
 html.light-mode .text-zinc-400,
 html.light-mode [class*="text-[#8"],

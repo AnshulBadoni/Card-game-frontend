@@ -8,6 +8,7 @@ import {
   ScrollText,
   Search,
   Sparkles,
+  Swords,
   Trophy,
   Users,
   X,
@@ -17,6 +18,7 @@ import type { BackendBattleMode, BackendBattleState } from "../../api/client";
 import type { BotOpponent, Performer, PerformerAttributes, UserProfile } from "../../types/game";
 import { GameCard } from "../GameCard";
 import { MediaPlayer } from "../MediaPlayer";
+import { PvpBattleView } from "./PvpBattleView";
 
 interface BattlePageProps {
   ownedCards: Performer[];
@@ -26,10 +28,13 @@ interface BattlePageProps {
   playerLevel?: number;
   playerXpPct?: number;
   playerShards?: number;
+  winStreak?: number;
   initialBotId?: string | null;
   initialStoryId?: string | null;
   initialSeasonId?: string | null;
   initialSeasonEncounterId?: string | null;
+  initialPvpOpen?: boolean;
+  onPvpOpened?: () => void;
   onSeasonBattleStarted?: () => void;
   onUserUpdated: (user: UserProfile, toastMsg?: string) => void;
   onStoryCleared?: (storyId: string) => void;
@@ -811,10 +816,13 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   playerLevel = 1,
   playerXpPct = 0,
   playerShards = 0,
+  winStreak = 0,
   initialBotId,
   initialStoryId,
   initialSeasonId,
   initialSeasonEncounterId,
+  initialPvpOpen = false,
+  onPvpOpened,
   onSeasonBattleStarted,
   onUserUpdated,
   onStoryCleared,
@@ -833,6 +841,14 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   const [selectedBotId, setSelectedBotId] = useState(availableBots[0]?.id ?? "");
   const [selectedModeId, setSelectedModeId] = useState<BackendBattleMode>("quick_duel");
   const [showRosterModal, setShowRosterModal] = useState(false);
+  const [pvpOpen, setPvpOpen] = useState(Boolean(initialPvpOpen));
+
+  useEffect(() => {
+    if (initialPvpOpen) {
+      setPvpOpen(true);
+      onPvpOpened?.();
+    }
+  }, [initialPvpOpen, onPvpOpened]);
   const [practiceToggle, setPracticeToggle] = useState(false);
   const [setupMode, setSetupMode] = useState<ModeConfig | null>(null);
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
@@ -842,10 +858,40 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   const [showLog, setShowLog] = useState(false);
   const [clashModal, setClashModal] = useState<RoundClashData | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [doubleDown, setDoubleDown] = useState(false);
   const [showEndVideo, setShowEndVideo] = useState(false);
   const [showVersus, setShowVersus] = useState(false);
   const [timeLeft, setTimeLeft] = useState(60);
   const [loading, setLoading] = useState(false);
+  const [botRankLevels, setBotRankLevels] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let active = true;
+    api.progression
+      .getSummary()
+      .then((res) => {
+        if (!active) return;
+        const map: Record<string, number> = {};
+        for (const r of res.botRanks ?? []) {
+          if (r.name) map[r.name.toLowerCase()] = r.requiredLevel ?? 1;
+          if (r.rankId) map[r.rankId.toLowerCase()] = r.requiredLevel ?? 1;
+        }
+        setBotRankLevels(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const getBotLock = useCallback(
+    (bot?: BotOpponent | null) => {
+      if (!bot || bot.kind === "villain") return { locked: false, requiredLevel: 1 };
+      const req = botRankLevels[(bot.difficulty || "").toLowerCase()] ?? 1;
+      return { locked: playerLevel < req, requiredLevel: req };
+    },
+    [botRankLevels, playerLevel]
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const requestInFlight = useRef(false);
@@ -1110,7 +1156,12 @@ export const BattlePage: React.FC<BattlePageProps> = ({
           setTimeLeft(60);
           if (completed) setShowEndVideo(false);
         } else {
-          const res = await api.battles.play(battle.id, { playerCardId: cardId, attribute });
+          const res = await api.battles.play(battle.id, {
+            playerCardId: cardId,
+            attribute,
+            doubleDown: doubleDown && !battle.playerDoubleDownUsed,
+          });
+          setDoubleDown(false);
           setClashModal(res.battle.seasonVictoryScene ? null : res.roundResult ?? null);
           setTimeLeft(60);
           setBattle((previous) =>
@@ -1142,7 +1193,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         setLoading(false);
       }
     },
-    [battle, clashModal, initialStoryId, offlineMode, onStoryCleared, onUserUpdated]
+    [battle, clashModal, doubleDown, initialStoryId, offlineMode, onStoryCleared, onUserUpdated]
   );
 
   const timerRunning =
@@ -1165,6 +1216,22 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     setTimeLeft(60);
     if (pick) void handlePlayMove(pick.id, attribute);
   }, [battle, timeLeft, timerRunning, handlePlayMove]);
+
+  /* ══════════════════ VIEW 0: ONLINE PVP ══════════════════ */
+  if (pvpOpen && !battle) {
+    return (
+      <PvpBattleView
+        ownedCards={ownedCards}
+        fullCatalog={fullCatalog}
+        onUserUpdated={onUserUpdated}
+        onExit={() => setPvpOpen(false)}
+        onGoToShop={() => {
+          setPvpOpen(false);
+          onGoToShop();
+        }}
+      />
+    );
+  }
 
   /* ══════════════════ VIEW 1: CARD DUEL TABLETOP ══════════════════ */
   if (battle) {
@@ -1275,6 +1342,20 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             </div>
           )}
         </header>
+
+        {!finished && battle.currentRoundModifier && battle.currentRoundModifier !== "normal" && (
+          <div
+            className={`shrink-0 border-b px-4 py-1.5 text-center text-xs font-black uppercase tracking-wider ${
+              battle.currentRoundModifier === "reverse"
+                ? "border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300"
+                : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+            }`}
+          >
+            {battle.currentRoundModifier === "reverse"
+              ? "Reverse Round — Lowest Stat Wins!"
+              : "Overcharge Round — 2× Strike Damage!"}
+          </div>
+        )}
 
         <ErrorStrip
           message={error}
@@ -1497,6 +1578,24 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1">
+                  {!offlineMode && !finished && (
+                    <button
+                      type="button"
+                      disabled={Boolean(battle.playerDoubleDownUsed)}
+                      onClick={() => setDoubleDown((v) => !v)}
+                      className={`border px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.14em] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        doubleDown && !battle.playerDoubleDownUsed
+                          ? "border-amber-400 bg-amber-400 text-slate-950"
+                          : "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                      }`}
+                    >
+                      {battle.playerDoubleDownUsed
+                        ? "DD Used"
+                        : doubleDown
+                        ? "Double Down Armed!"
+                        : "Double Down (2×)"}
+                    </button>
+                  )}
                   {ATTR_PILLS.map(({ key, label }) => {
                     const isForced = pendingMove?.attribute === key;
                     const isUsed = !pendingMove && battle.usedAttributes.includes(key);
@@ -1764,7 +1863,8 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   /* ══════════════════ VIEW 3: FULL-BLEED GAME LOBBY (CODM / BRAWL STARS STYLE) ══════════════════ */
   const activeMode = MODES.find((m) => m.id === selectedModeId) ?? MODES[0];
   const needsCards = activeMode.deckSize > 0 && activeMode.id !== "draft" && ownedCards.length < activeMode.deckSize;
-  const locked = loading || !activeBot;
+  const activeBotLock = getBotLock(activeBot);
+  const locked = loading || !activeBot || activeBotLock.locked;
   const canSwitchBots = availableBots.length > 1;
 
   return (
@@ -1772,9 +1872,9 @@ export const BattlePage: React.FC<BattlePageProps> = ({
       <ErrorStrip message={error} />
 
       {/* ── Top Floating HUD Strip ── */}
-      <header className="relative z-20 flex shrink-0 items-center justify-between gap-3 px-4 pt-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <h1 className="font-display text-lg font-black uppercase italic tracking-tight sm:text-xl">Battle Arena</h1>
+      <header className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pt-2.5 sm:px-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="whitespace-nowrap font-display text-lg font-black uppercase italic tracking-tight sm:text-xl">Battle Arena</h1>
           {hasSeasonEncounterContext && (
             <span className="bg-rose-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.16em] text-white">
               Season Encounter
@@ -1790,7 +1890,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               type="button"
               disabled={loading}
               onClick={() => setShowRosterModal(true)}
-              className={`${SECONDARY} h-8 px-2.5 text-[10px]`}
+              className={`${SECONDARY} h-8 whitespace-nowrap shrink-0 px-2.5 text-[10px]`}
             >
               <Users size={12} />
               <span>
@@ -1798,9 +1898,32 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               </span>
             </button>
           )}
+          {!hasSeasonEncounterContext && !initialStoryId && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setPvpOpen(true)}
+              className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 bg-[var(--accent)] px-3 text-[10px] font-black uppercase tracking-wider text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] cursor-pointer"
+            >
+              <Swords size={12} />
+              <span>Online PvP</span>
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {winStreak > 0 && (
+            <span className="inline-flex h-8 items-center gap-1 border border-amber-500/40 bg-amber-500/15 px-2.5 text-[10px] font-black uppercase tracking-wider text-amber-400">
+              {winStreak}W Streak
+              {winStreak >= 7
+                ? " · 2×"
+                : winStreak >= 5
+                ? " · 1.5×"
+                : winStreak >= 3
+                ? " · 1.25×"
+                : ""}
+            </span>
+          )}
           {ownedCards.length === 0 && (
             <button type="button" onClick={onGoToShop} className={`${SECONDARY} h-8 px-2.5 text-[10px] !text-[var(--accent)]`}>
               Empty deck · Shop →
@@ -1879,8 +2002,18 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             <div className="relative z-10 flex h-full w-full max-w-5xl items-end justify-center">
               <BotPortrait
                 bot={activeBot}
-                className="pointer-events-none h-[94%] max-h-[520px] w-auto max-w-[75%] select-none object-contain object-bottom text-8xl"
+                className={`pointer-events-none h-[94%] max-h-[520px] w-auto max-w-[75%] select-none object-contain object-bottom text-8xl transition ${
+                  activeBotLock.locked ? "grayscale opacity-45" : ""
+                }`}
               />
+              {activeBotLock.locked && (
+                <div className="absolute inset-0 z-30 flex items-center justify-center">
+                  <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-[#101216]/90 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-zinc-200 shadow-xl">
+                    <Lock size={15} className="text-amber-400" />
+                    <span>Locked · Req Lv.{activeBotLock.requiredLevel}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Left-anchored opponent identity (clean HUD text, not a boxed card) */}
@@ -1950,7 +2083,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
       </section>
 
       {/* ── BOTTOM COMMAND DOCK: Mode Strip + Single Primary PLAY CTA ── */}
-      <footer className="relative z-20 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 sm:px-6 sm:py-3">
+      <footer className="relative z-20 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 pt-2.5 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:py-3">
         <div className="mx-auto flex w-full max-w-[1380px] flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
           {/* Left: Mode Selector Tabs + 1-line active description */}
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -1994,13 +2127,24 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             </p>
           </div>
 
-          {/* Right: Single Primary Action Button */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right: Primary Play + Online PvP Actions */}
+          <div className="flex w-full shrink-0 items-center gap-2 lg:w-auto">
+            {!hasSeasonEncounterContext && !initialStoryId && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setPvpOpen(true)}
+                className={`${SECONDARY} h-12 shrink-0 whitespace-nowrap px-3.5 text-xs font-black uppercase`}
+              >
+                <Swords size={14} className="text-[var(--accent)]" />
+                <span>Online PvP</span>
+              </button>
+            )}
             {needsCards ? (
               <button
                 type="button"
                 onClick={onGoToShop}
-                className={`${PRIMARY} h-12 w-full min-w-[200px] text-sm lg:w-auto`}
+                className={`${PRIMARY} h-12 flex-1 whitespace-nowrap px-4 text-xs sm:text-sm lg:w-auto lg:min-w-[200px]`}
               >
                 Get Cards in Market
                 <ChevronRight size={16} className="stroke-[3]" />
@@ -2010,16 +2154,25 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                 type="button"
                 disabled={locked}
                 onClick={() => launchMode(activeMode)}
-                className={`${PRIMARY} h-12 w-full min-w-[220px] text-sm lg:w-auto`}
+                className={`${PRIMARY} h-12 flex-1 whitespace-nowrap px-4 text-xs sm:text-sm lg:w-auto lg:min-w-[210px] ${
+                  activeBotLock.locked ? "!bg-zinc-600 !text-zinc-300 grayscale opacity-55" : ""
+                }`}
               >
-                {loading
-                  ? "Starting…"
-                  : activeMode.deckSize > 0
-                  ? `Pick ${activeMode.deckSize} Cards`
-                  : effectivePractice
-                  ? `Practice ${activeMode.title}`
-                  : `Play ${activeMode.title}`}
-                <ChevronRight size={16} className="stroke-[3]" />
+                {activeBotLock.locked ? (
+                  <>
+                    <Lock size={14} />
+                    <span>Locked · Lv.{activeBotLock.requiredLevel}</span>
+                  </>
+                ) : loading ? (
+                  "Starting…"
+                ) : activeMode.deckSize > 0 ? (
+                  `Pick ${activeMode.deckSize} Cards`
+                ) : effectivePractice ? (
+                  `Practice ${activeMode.title}`
+                ) : (
+                  `Play ${activeMode.title}`
+                )}
+                {!activeBotLock.locked && <ChevronRight size={16} className="stroke-[3]" />}
               </button>
             )}
           </div>

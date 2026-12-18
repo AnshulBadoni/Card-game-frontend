@@ -1,6 +1,6 @@
 
-import React from "react";
-import { Heart, Skull } from "lucide-react";
+import React, { useState } from "react";
+import { ChevronUp, Heart, Lock, Skull } from "lucide-react";
 import { Performer, PerformerAttributes, Rarity } from "../types/game";
 import { CountryFlag } from "../utils/countryFlag";
 
@@ -60,7 +60,9 @@ interface GameCardProps {
   usedAttributes?: (keyof PerformerAttributes)[];
   allowedAttribute?: keyof PerformerAttributes | null;
   interactiveStats?: boolean;
+  alwaysShowStats?: boolean;
   disabled?: boolean;
+  locked?: boolean;
   onClick?: () => void;
   onSelectStat?: (attr: keyof PerformerAttributes) => void;
   className?: string;
@@ -76,12 +78,20 @@ export const GameCard: React.FC<GameCardProps> = ({
   usedAttributes = [],
   allowedAttribute = null,
   interactiveStats = false,
+  alwaysShowStats = false,
   disabled = false,
+  locked = false,
   onClick,
   onSelectStat,
   className = "",
 }) => {
+  const [statsExpanded, setStatsExpanded] = useState(false);
+  const showStats = interactiveStats || alwaysShowStats || statsExpanded;
   const colors = RARITY_PRINT_COLORS[card.rarity];
+  const cardLevel = card.cardLevel ?? 1;
+  const stars = card.stars ?? 1;
+  const evoTier =
+    cardLevel >= 5 || stars >= 3 ? 3 : cardLevel >= 3 || stars >= 2 ? 2 : 1;
 
   const displayHp =
     hp !== undefined && maxHp !== undefined
@@ -98,7 +108,15 @@ export const GameCard: React.FC<GameCardProps> = ({
         overflow-hidden rounded-lg border
         bg-[#101114]
         shadow-[0_4px_12px_rgba(0,0,0,0.4)]
-        ${selected ? "border-[#777980]" : "border-[#292a30]"}
+        ${
+          selected
+            ? "border-[#9ca3af]"
+            : evoTier === 3
+            ? "border-cyan-400/80 ring-1 ring-inset ring-cyan-400/40"
+            : evoTier === 2
+            ? "border-amber-400/75"
+            : "border-[#292a30]"
+        }
         ${
           destroyed
             ? "opacity-[0.45]"
@@ -129,12 +147,13 @@ export const GameCard: React.FC<GameCardProps> = ({
 
       {/* Card face */}
       <div
-        className="
-          pointer-events-none absolute inset-[3px]
+        className={`
+          pointer-events-none absolute inset-y-[3px] left-[5px] right-[3px]
           flex flex-col overflow-hidden rounded-[5px]
           border border-[#292a30]
           bg-[#17181c]
-        "
+          ${locked ? "grayscale opacity-60" : ""}
+        `}
       >
         {/* Portrait */}
         <div className="relative min-h-0 flex-1 overflow-hidden bg-[#101114]">
@@ -146,6 +165,14 @@ export const GameCard: React.FC<GameCardProps> = ({
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover object-top"
           />
+
+          {locked && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45">
+              <span className="grid h-12 w-12 place-items-center rounded-full border border-white/25 bg-[#101114]/90 text-white shadow-lg">
+                <Lock className="h-5 w-5" />
+              </span>
+            </div>
+          )}
 
           {/* Overall rating */}
           <div
@@ -186,6 +213,17 @@ export const GameCard: React.FC<GameCardProps> = ({
               bg-[#15161a]/95 px-1.5 py-1 text-[#eeeeef]
             "
           >
+            {evoTier >= 2 && (
+              <span
+                className={`mr-0.5 rounded-[2px] px-1 py-0.5 text-[8px] font-black leading-none ${
+                  evoTier === 3
+                    ? "bg-cyan-400 text-[#0b0c0e]"
+                    : "bg-amber-400 text-[#0b0c0e]"
+                }`}
+              >
+                T{evoTier}
+              </span>
+            )}
             <Heart className="h-3 w-3 shrink-0 fill-[#c97676] text-[#c97676]" />
 
             <span className="text-[10px] font-bold leading-none tabular-nums">
@@ -210,33 +248,58 @@ export const GameCard: React.FC<GameCardProps> = ({
           )}
         </div>
 
-        {/* Player name */}
+        {/* Player name + collapsible stats drawer */}
         <div
           className="
-            flex min-w-0 shrink-0 items-center justify-center
+            flex min-w-0 shrink-0 items-center justify-between
             gap-1.5 border-t border-[#292a30]
-            bg-[#111216] px-2 py-1.5
+            bg-[#111216] pl-[5px] pr-2 py-1.5
           "
         >
-          <CountryFlag
-            code={card.countryCode}
-            className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover"
-          />
+          <div className="flex min-w-0 items-center gap-1.5">
+            <CountryFlag
+              code={card.countryCode}
+              className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover"
+            />
 
-          <div
-            className="
-              min-w-0 truncate text-center font-display
-              text-[12px] font-extrabold uppercase
-              leading-tight tracking-[0.025em]
-              text-[#eeeeef] sm:text-[13px]
-            "
-          >
-            {card.name}
+            <div
+              className="
+                min-w-0 truncate font-display
+                text-[12px] font-extrabold uppercase
+                leading-tight tracking-[0.025em]
+                text-[#eeeeef] sm:text-[13px]
+              "
+            >
+              {card.name}
+            </div>
           </div>
+
+          {!interactiveStats && !alwaysShowStats && !locked && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setStatsExpanded((v) => !v);
+              }}
+              aria-label={statsExpanded ? "Hide stats" : "Show stats"}
+              className="pointer-events-auto relative z-20 inline-flex shrink-0 items-center gap-0.5 rounded bg-[#1e2027] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#b6b9c2] hover:bg-[#2a2d36] hover:text-white cursor-pointer"
+            >
+              <span>Stats</span>
+              <ChevronUp
+                className={`h-3 w-3 transition-transform duration-200 ${
+                  statsExpanded ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          )}
         </div>
 
-        {/* Stats */}
-        <div className="grid shrink-0 grid-cols-2 gap-px bg-[#101114]">
+        {/* Stats — collapsed down by default when !interactiveStats so full image shows, slides up on click */}
+        <div
+          className={`grid shrink-0 grid-cols-2 gap-px bg-[#101114] pl-[5px] transition-all duration-200 ease-out overflow-hidden ${
+            showStats ? "max-h-[140px] opacity-100" : "max-h-0 opacity-0"
+          }`}
+        >
           {STAT_LIST.map((st) => {
             const statVal = card.attributes[st.key] ?? 80;
             const statUsed = usedAttributes.includes(st.key);

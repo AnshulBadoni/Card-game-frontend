@@ -23,6 +23,7 @@ import {
   UserProfile,
 } from "../types/game";
 import { GameCard, RARITY_CARD_STYLES } from "./GameCard";
+import { MobileRaritySliders } from "./MobileRaritySliders";
 import { api, AvatarItem } from "../api/client";
 
 /* ───────────── Types you can move to ../types/game later ───────────── */
@@ -117,8 +118,8 @@ const STAT_BARS: { key: keyof Performer["attributes"]; label: string }[] = [
   { key: "pop", label: "Pop" },
 ];
 const TABS: { id: ProfileTab; label: string }[] = [
-  { id: "rewards", label: "Rewards Path" },
-  { id: "cards", label: "All My Cards" },
+  { id: "rewards", label: "Profile" },
+  { id: "cards", label: "Cards" },
 ];
 const REWARD_TAGS: Record<LevelRewardKind, string> = {
   gold: "Gold reward",
@@ -424,7 +425,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   exp = 0,
   expToNext = 100,
   rewards,
-  onClaimLevelReward,
+  onClaimLevelReward: _onClaimLevelReward,
   onClaimAllLevelRewards,
   villain: suppliedVillain,
   bots = [],
@@ -502,9 +503,15 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   const [selectedSeries, setSelectedSeries] = useState("all");
   const [selectedCountry, setSelectedCountry] = useState("all");
   const [selectedId, setSelectedId] = useState(ownedCards[0]?.id ?? "");
+  const ownedCardIdSet = useMemo(
+    () => new Set(ownedCards.map((c) => c.id)),
+    [ownedCards]
+  );
   const [visibleCount, setVisibleCount] = useState(24);
   const [showSetsView, setShowSetsView] = useState(false);
   const [showScenesView, setShowScenesView] = useState(false);
+  const [galleryChar, setGalleryChar] = useState<Performer | null>(null);
+  const [activeClipIdx, setActiveClipIdx] = useState(0);
   const [sceneGallery, setSceneGallery] = useState<
     {
       cardId: string;
@@ -632,15 +639,14 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   const claimable = rewardRows.filter((r) => !r.claimed && r.level <= level);
   // Promote the primary claimable reward to the top full-width accent banner
   const featuredClaim = claimable[0] ?? null;
-  const gridRewards = featuredClaim
-    ? rewardRows.filter((r) => r.level !== featuredClaim.level)
-    : rewardRows;
+  void featuredClaim;
+  void RewardRow;
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden bg-transparent text-white">
-      <div className="max-w-[1400px] w-full h-full mx-auto px-4 sm:px-6 pt-4 pb-28 lg:pb-6 flex flex-col gap-4">
+    <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y lg:overflow-hidden bg-transparent text-white">
+      <div className="max-w-[1400px] w-full h-full mx-auto px-0 md:px-6 pt-3 md:pt-4 pb-28 lg:pb-6 flex flex-col gap-3 md:gap-4">
         {/* ── Top bar: title, squad stats, Extras ── */}
-        <header className="anim-enter-top flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <header className="anim-enter-top px-3 md:px-0 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <h1 className="font-display text-xl sm:text-2xl font-black italic uppercase tracking-tight">
             Player Profile
           </h1>
@@ -696,8 +702,8 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
 
         {/* ── Body: stacked bento rail (left) + tabbed panel (right) ── */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-          {/* Left rail: two stacked horizontal bento cards */}
-          <aside className="lg:col-span-5 flex flex-col gap-4 lg:h-full lg:min-h-0">
+          {/* Left rail: desktop only (mobile shows this inside the Profile tab) */}
+          <aside className="hidden lg:flex lg:col-span-5 flex-col gap-4 lg:h-full lg:min-h-0">
             {/* 1) Player Bento Card */}
             <div
               className={`anim-enter-left relative overflow-hidden border border-[#252830] bg-[#15171c] flex flex-row flex-1 min-h-[235px] ${CUT}`}
@@ -835,10 +841,10 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
             </div>
           </aside>
 
-          {/* Right panel */}
+          {/* Right panel (full-width on mobile) */}
           <section
             style={{ animationDelay: "90ms" }}
-            className={`anim-enter-right lg:col-span-7 relative border border-[#252830] bg-[#15171c] flex flex-col lg:h-full lg:min-h-0 ${CUT}`}
+            className={`anim-enter-right lg:col-span-7 relative border-y md:border border-[#252830] bg-transparent md:bg-[#15171c] flex flex-col lg:h-full lg:min-h-0 md:${CUT}`}
           >
             {/* Tabs */}
             <div
@@ -903,64 +909,97 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
             >
               {tab === "rewards" ? (
                 <div className="flex-1 min-h-0 lg:overflow-y-auto p-3 sm:p-4 flex flex-col gap-3">
-                  {onClaimAllLevelRewards && claimable.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={onClaimAllLevelRewards}
-                      className={`sm:hidden w-full h-10 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer ${CTA_CUT} ${FOCUS}`}
-                    >
-                      Claim all ({claimable.length})
-                      <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
-                    </button>
-                  )}
-
-                  {/* Full-width featured claim banner */}
-                  {featuredClaim && (
-                    <div
-                      className={`flex items-center justify-between gap-3 bg-[var(--accent)] text-[var(--accent-fg)] px-4 py-3 ${CUT_SM}`}
-                    >
-                      <div className="min-w-0 flex items-center gap-3">
-                        <span className="font-display text-lg sm:text-xl font-black italic uppercase tracking-tight whitespace-nowrap">
-                          LVL {featuredClaim.level} — {formatRewardTitle(featuredClaim)}
+                  {/* Player Profile Card */}
+                  <div className={`border border-[#252830] bg-[#101216] p-4 flex items-center gap-4 ${CUT_SM}`}>
+                    <div className="h-20 w-16 shrink-0 overflow-hidden border border-[#252830] bg-[#15171c]">
+                      <Art
+                        src={playerImageUrl}
+                        alt={playerName}
+                        className="h-full w-full object-cover object-top"
+                        fallback={<User className="w-8 h-8 text-[#3a404d] m-auto mt-5" />}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-[var(--accent)] text-[var(--accent-fg)] px-2 py-0.5 text-[10px] font-black uppercase">
+                          Lv. {level}
+                        </span>
+                        <span className="text-xs font-bold text-[#8e95a2]">
+                          {expPct}% EXP
                         </span>
                       </div>
-
-                      {onClaimLevelReward ? (
-                        <button
-                          type="button"
-                          onClick={() => onClaimLevelReward(featuredClaim.level)}
-                          className={`shrink-0 h-9 px-4 bg-[#0b0c0e] text-[var(--accent)] text-xs font-black italic uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer hover:brightness-125 active:scale-[0.98] ${CTA_CUT} ${FOCUS}`}
-                        >
-                          Claim
-                          <ChevronRight className="w-3.5 h-3.5 stroke-[3]" />
-                        </button>
-                      ) : (
-                        <span className="shrink-0 bg-[#0b0c0e] text-[var(--accent)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em]">
-                          Unclaimed
+                      <h2 className="mt-1 truncate font-display text-xl font-black italic uppercase text-white">
+                        {playerName}
+                      </h2>
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#1b1e26]">
+                        <div
+                          className="h-full bg-[var(--accent)]"
+                          style={{ width: `${expPct}%` }}
+                        />
+                      </div>
+                      <div className="mt-2 flex items-center gap-4 text-[11px] font-bold text-zinc-300">
+                        <span>Squad {squadOvr} OVR</span>
+                        <span>
+                          {ownedCards.length}
+                          {catalogCount ? `/${catalogCount}` : ""} Cards
                         </span>
-                      )}
+                      </div>
                     </div>
-                  )}
-
-                  {/* Milestone & reward 2-col grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    {gridRewards.map((reward) => (
-                      <RewardRow
-                        key={reward.level}
-                        reward={reward}
-                        level={level}
-                        expRemaining={expRemaining}
-                        onClaim={onClaimLevelReward}
-                      />
-                    ))}
                   </div>
+
+                  {/* Season Villain Card */}
+                  <div className={`border border-[#252830] bg-[#101216] p-4 flex items-center justify-between gap-3 ${CUT_SM}`}>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-16 w-14 shrink-0 overflow-hidden border border-rose-500/40 bg-[#15171c]">
+                        {villain?.imageUrl ? (
+                          <Art
+                            src={villain.imageUrl}
+                            alt={villain.name}
+                            className="h-full w-full object-cover object-top"
+                            fallback={<Skull className="w-6 h-6 text-rose-400 m-auto mt-4" />}
+                          />
+                        ) : (
+                          <div className="grid h-full w-full place-items-center">
+                            <Skull className="w-6 h-6 text-rose-400" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-rose-400">
+                          {villain?.season || "Season Villain"}
+                        </span>
+                        <h3 className="truncate font-display text-base font-black italic uppercase text-white">
+                          {villain?.name ?? "No Active Villain"}
+                        </h3>
+                        <p className="text-[11px] text-[#8e95a2] truncate">
+                          {villain?.title ?? "Next campaign pending"}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("season")}
+                      className={`h-9 px-3.5 bg-rose-600 text-white text-[11px] font-black italic uppercase tracking-wider shrink-0 cursor-pointer ${CTA_CUT}`}
+                    >
+                      Challenge
+                    </button>
+                  </div>
+
+                  {/* Quick Jump to Cards */}
+                  <button
+                    type="button"
+                    onClick={() => setTab("cards")}
+                    className={`w-full h-10 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] text-xs font-black uppercase tracking-wider text-zinc-200 cursor-pointer ${FOCUS}`}
+                  >
+                    Browse My Cards ({ownedCards.length})
+                  </button>
                 </div>
               ) : (
                 <>
                   {/* Toolbar: search, sort, rarity chips, series/country */}
-                  <div className="shrink-0 px-3 sm:px-4 pt-3 sm:pt-4 flex flex-col gap-2.5">
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1 min-w-0">
+                  <div className="shrink-0 px-2.5 sm:px-4 pt-3 sm:pt-4 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[160px]">
                         <Search className="w-4 h-4 text-[#8e95a2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
@@ -1049,7 +1088,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                             : "border-[#252830] bg-[#101216] text-zinc-300 hover:border-white/30"
                         }`}
                       >
-                        {showScenesView ? "My Cards" : "Scenes"}
+                        {showScenesView ? "My Cards" : "Gallery"}
                       </button>
 
                       <button
@@ -1143,87 +1182,64 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                   </div>
 
                   {/* Grid */}
-                  <div className="flex-1 min-h-0 lg:overflow-y-auto px-3 sm:px-4 py-3 sm:py-4">
+                  <div className="flex-1 min-h-0 lg:overflow-y-auto px-0 md:px-4 py-3 sm:py-4">
                     {showScenesView ? (
                       <div className="space-y-4">
-                        {sceneGallery.every((c) => c.scenes.length === 0) ? (
-                          <div className="border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400">
-                            No character scenes configured yet. Admins can map Victory &amp; Defeat scenes to Card Levels in Extras → Progression &amp; Economy.
+                        {ownedCards.length === 0 ? (
+                          <div className="mx-3 border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400">
+                            Own at least one card to view your Model Gallery.
                           </div>
                         ) : (
-                          sceneGallery
-                            .filter((c) => c.scenes.length > 0)
-                            .map((char) => (
-                              <div key={char.cardId} className="border border-[#252830] bg-[#101216] p-4 space-y-3">
-                                <div className="flex items-center justify-between gap-3">
-                                  <div className="flex items-center gap-3">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 px-3 md:px-0">
+                            {ownedCards.map((cardItem) => {
+                              const progChar = sceneGallery.find(
+                                (c) => c.cardId === cardItem.id
+                              );
+                              const clipCount =
+                                (progChar?.scenes.filter((s) => s.unlocked).length ?? 0) +
+                                Array.from(
+                                  new Set(
+                                    [
+                                      cardItem.winVideoUrl,
+                                      ...(cardItem.winVideoUrls ?? []),
+                                      cardItem.loseVideoUrl,
+                                      ...(cardItem.loseVideoUrls ?? []),
+                                    ].filter(Boolean)
+                                  )
+                                ).length;
+                              return (
+                                <button
+                                  key={cardItem.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveClipIdx(0);
+                                    setGalleryChar(cardItem);
+                                  }}
+                                  className={`group relative overflow-hidden border border-[#252830] bg-[#101216] text-left transition hover:border-[var(--accent)] cursor-pointer ${CUT_SM}`}
+                                >
+                                  <div className="aspect-[3/4] w-full overflow-hidden bg-[#15171c]">
                                     <img
-                                      src={char.portraitUrl}
-                                      alt={char.cardName}
+                                      src={cardItem.portraitUrl}
+                                      alt={cardItem.name}
                                       referrerPolicy="no-referrer"
-                                      className="w-10 h-12 object-cover object-top border border-white/10"
+                                      className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-105"
                                     />
-                                    <div>
-                                      <h3 className="font-display text-sm font-black uppercase text-white">
-                                        {char.cardName}
-                                      </h3>
-                                      <p className="text-[11px] text-amber-300 font-bold">
-                                        Card Level {char.cardLevel}
-                                      </p>
+                                  </div>
+                                  <span className="absolute right-2 top-2 rounded bg-[#0b0c0e]/90 px-2 py-0.5 text-[10px] font-black text-[var(--accent)]">
+                                    {clipCount > 0 ? `${clipCount} Clips` : "Portrait"}
+                                  </span>
+                                  <div className="border-t border-[#252830] p-2.5">
+                                    <div className="truncate font-display text-sm font-black italic uppercase text-white">
+                                      {cardItem.name}
+                                    </div>
+                                    <div className="text-[10px] font-bold text-[#8e95a2]">
+                                      {cardItem.rarity} · Lv.{cardItem.cardLevel ?? 1}
                                     </div>
                                   </div>
-                                </div>
-
-                                {(["victory", "defeat", "other"] as const).map((cat) => {
-                                  const catScenes = char.scenes.filter((s) => s.category === cat);
-                                  if (catScenes.length === 0) return null;
-                                  return (
-                                    <div key={cat} className="space-y-1.5">
-                                      <div className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                                        {cat} Scenes
-                                      </div>
-                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                        {catScenes.map((sc) => (
-                                          <div
-                                            key={sc.sceneId}
-                                            className={`border p-2.5 flex items-center justify-between gap-2 text-xs ${
-                                              sc.unlocked
-                                                ? "border-emerald-500/40 bg-[#141821]"
-                                                : "border-[#252830] bg-black/40 opacity-70"
-                                            }`}
-                                          >
-                                            <div className="min-w-0">
-                                              <div className="font-bold text-white truncate">{sc.name}</div>
-                                              <div className="text-[10px] text-zinc-400">
-                                                {sc.unlocked
-                                                  ? "Unlocked"
-                                                  : `Requires Card Lv.${sc.requiredCardLevel}`}
-                                              </div>
-                                            </div>
-                                            {sc.unlocked && sc.assetUrl && (
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setReplayScene({
-                                                    name: sc.name,
-                                                    cardName: char.cardName,
-                                                    category: sc.category,
-                                                    assetUrl: sc.assetUrl!,
-                                                  })
-                                                }
-                                                className="px-2.5 py-1 bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-black uppercase cursor-pointer shrink-0"
-                                              >
-                                                Replay
-                                              </button>
-                                            )}
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ))
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     ) : showSetsView ? (
@@ -1361,27 +1377,42 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                       </div>
                     ) : (
                       <>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                          {filteredCards.slice(0, visibleCount).map((card, index) => (
-                            <div
-                              key={card.id}
-                              style={{ animationDelay: `${Math.min(index, 11) * 35 + 60}ms` }}
-                              className="anim-enter-bottom min-w-0"
-                            >
-                              <GameCard
-                                card={card}
-                                selected={selectedId === card.id}
-                                className={CARD_FIT}
-                                onClick={() => {
-                                  setSelectedId(card.id);
-                                  setPopupCard(card);
-                                }}
-                              />
-                            </div>
-                          ))}
+                        <MobileRaritySliders
+                          cards={filteredCards}
+                          selectedId={selectedId}
+                          isLocked={(card) => !ownedCardIdSet.has(card.id)}
+                          onCardClick={(card) => {
+                            if (!ownedCardIdSet.has(card.id)) return;
+                            setSelectedId(card.id);
+                            setPopupCard(card);
+                          }}
+                        />
+                        <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+                          {filteredCards.slice(0, visibleCount).map((card, index) => {
+                            const isCardLocked = !ownedCardIdSet.has(card.id);
+                            return (
+                              <div
+                                key={card.id}
+                                style={{ animationDelay: `${Math.min(index, 11) * 35 + 60}ms` }}
+                                className="anim-enter-bottom min-w-0"
+                              >
+                                <GameCard
+                                  card={card}
+                                  selected={selectedId === card.id}
+                                  locked={isCardLocked}
+                                  className={CARD_FIT}
+                                  onClick={() => {
+                                    if (isCardLocked) return;
+                                    setSelectedId(card.id);
+                                    setPopupCard(card);
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
                         {filteredCards.length > visibleCount && (
-                          <div className="mt-4 flex justify-center">
+                          <div className="mt-4 hidden md:flex justify-center">
                             <button
                               type="button"
                               onClick={() => setVisibleCount((n) => n + 24)}
@@ -1538,7 +1569,11 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               {upgradeCardError && (
                 <div className="text-[11px] text-rose-400">{upgradeCardError}</div>
               )}
-              {(popupCard.cardLevel ?? 1) < (popupCard.maxCardLevel ?? 1) &&
+              {!ownedCardIdSet.has(popupCard.id) ? (
+                <div className="text-[11px] font-semibold text-zinc-400">
+                  Card locked — unlock in Market to upgrade or battle.
+                </div>
+              ) : (popupCard.cardLevel ?? 1) < (popupCard.maxCardLevel ?? 1) &&
               popupCard.nextUpgradeCost != null ? (
                 <button
                   type="button"
@@ -1589,13 +1624,14 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
             <div className={`grid ${isAdmin ? "grid-cols-3" : "grid-cols-2"} gap-2 pt-1`}>
               <button
                 type="button"
+                disabled={!ownedCardIdSet.has(popupCard.id)}
                 onClick={() => {
                   setPopupCard(null);
                   onNavigate("battle");
                 }}
-                className={`h-9 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 transition ${CTA_CUT} ${FOCUS}`}
+                className={`h-9 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
               >
-                Battle
+                {ownedCardIdSet.has(popupCard.id) ? "Battle" : "Locked"}
               </button>
               <button
                 type="button"
@@ -1869,6 +1905,98 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
           </div>
         </div>
       )}
+
+      {/* ── Character Model Gallery Modal ── */}
+      {galleryChar && (() => {
+        const progChar = sceneGallery.find((c) => c.cardId === galleryChar.id);
+        const unlockedProgClips = (progChar?.scenes ?? [])
+          .filter((s) => s.unlocked && s.assetUrl)
+          .map((s) => ({ label: s.name, url: s.assetUrl!, isVideo: true }));
+        const cardVideoClips = Array.from(
+          new Set(
+            [
+              galleryChar.winVideoUrl,
+              ...(galleryChar.winVideoUrls ?? []),
+              galleryChar.loseVideoUrl,
+              ...(galleryChar.loseVideoUrls ?? []),
+            ].filter((u): u is string => Boolean(u))
+          )
+        ).map((url, idx) => ({ label: `Clip ${idx + 1}`, url, isVideo: true }));
+        const clips = [
+          { label: "Portrait", url: galleryChar.portraitUrl, isVideo: false },
+          ...cardVideoClips,
+          ...unlockedProgClips,
+        ];
+        const currentClip = clips[activeClipIdx] ?? clips[0];
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm"
+            onClick={() => setGalleryChar(null)}
+          >
+            <div
+              className={`w-full max-w-lg border border-[#252830] bg-[#15171c] p-4 text-white space-y-3 ${CUT}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)]">
+                    {galleryChar.rarity} · Card Lv.{galleryChar.cardLevel ?? 1}
+                  </div>
+                  <h3 className="font-display text-lg font-black italic uppercase">
+                    {galleryChar.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGalleryChar(null)}
+                  className="h-8 w-8 grid place-items-center border border-[#252830] bg-[#101216] text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="overflow-hidden border border-[#252830] bg-black aspect-[3/4] max-h-[55vh] mx-auto flex items-center justify-center">
+                {currentClip.isVideo ? (
+                  <video
+                    key={currentClip.url}
+                    src={currentClip.url}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={currentClip.url}
+                    alt={galleryChar.name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-top"
+                  />
+                )}
+              </div>
+
+              {clips.length > 1 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {clips.map((clip, idx) => (
+                    <button
+                      key={`${clip.label}-${idx}`}
+                      type="button"
+                      onClick={() => setActiveClipIdx(idx)}
+                      className={`shrink-0 px-3 py-1.5 text-[11px] font-black uppercase border cursor-pointer ${
+                        idx === activeClipIdx
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                          : "border-[#252830] bg-[#101216] text-zinc-300"
+                      }`}
+                    >
+                      {clip.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </main>
   );
 };

@@ -16,6 +16,8 @@ import { Performer, Rarity, TransactionItem, UserProfile } from "../types/game";
 import { api, AvatarItem, PackItem } from "../api/client";
 import { CountryFlag } from "../utils/countryFlag";
 import { GameCard, RARITY_CARD_STYLES } from "./GameCard";
+import { MobileRaritySliders } from "./MobileRaritySliders";
+import { ScratchCardReveal } from "./ScratchCardReveal";
 import { MediaPlayer } from "./MediaPlayer";
 
 interface ShopScreenProps {
@@ -143,11 +145,17 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
     nextRegenInSeconds: number;
   } | null>(null);
   const [buyingEnergyId, setBuyingEnergyId] = useState<string | null>(null);
+  const [playerLevel, setPlayerLevel] = useState<number>(1);
+  const [rarityUnlocks, setRarityUnlocks] = useState<
+    { rarity: string; requiredLevel: number; marketAvailable: boolean; enabled: boolean }[]
+  >([]);
 
   useEffect(() => {
     void api.progression
       .getSummary()
       .then((res) => {
+        setPlayerLevel(res.user.level ?? 1);
+        setRarityUnlocks(res.rarityUnlocks ?? []);
         setEnergyBundles(res.energyBundles);
         setEnergyInfo({
           energy: res.user.energy ?? 100,
@@ -157,6 +165,17 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
       })
       .catch(() => {});
   }, []);
+
+  const getRarityLock = (rarity: string): { locked: boolean; requiredLevel: number } => {
+    const rule = rarityUnlocks.find(
+      (r) => r.enabled && r.rarity.toLowerCase() === rarity.toLowerCase()
+    );
+    if (!rule) return { locked: false, requiredLevel: 1 };
+    if (!rule.marketAvailable || playerLevel < rule.requiredLevel) {
+      return { locked: true, requiredLevel: rule.requiredLevel };
+    }
+    return { locked: false, requiredLevel: rule.requiredLevel };
+  };
   const [packRevealMeta, setPackRevealMeta] = useState<{
     totalShardsGained: number;
     pityTriggered: boolean;
@@ -405,10 +424,10 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
   ];
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto bg-transparent text-white">
-      <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4 pb-28 sm:pb-24 flex flex-col gap-4">
+    <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y bg-transparent text-white">
+      <div className="max-w-[1440px] w-full mx-auto px-0 md:px-6 pt-3 md:pt-4 pb-28 sm:pb-24 flex flex-col gap-3 md:gap-4">
         {/* ── Header Bar (matches Dashboard & Profile) ── */}
-        <header className="anim-enter-top flex flex-wrap items-center justify-between gap-3">
+        <header className="anim-enter-top px-3 md:px-0 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="font-display text-xl sm:text-2xl font-black italic uppercase tracking-tight">
               Transfer Market
@@ -467,9 +486,9 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
           </div>
         </header>
 
-        {/* ── Main Bordered Market Container ── */}
+        {/* ── Main Bordered Market Container (full-width on mobile) ── */}
         <section
-          className={`anim-enter-bottom border border-[#252830] bg-[#15171c] flex flex-col ${CUT}`}
+          className={`anim-enter-bottom border-y md:border border-[#252830] bg-transparent md:bg-[#15171c] flex flex-col md:${CUT}`}
         >
           {/* Tab Strip */}
           <div
@@ -512,9 +531,9 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
 
           {/* ── TAB 1 & 2: BUY / SELL CARDS ── */}
           {isCardTab && (
-            <div className="p-3.5 sm:p-5 flex flex-col gap-4">
+            <div className="py-3 px-0 md:p-5 flex flex-col gap-3">
               {/* Integrated Search, Sort & Inline Rarity Filters */}
-              <div className="flex flex-col gap-2.5">
+              <div className="px-3 md:px-0 flex flex-col gap-2.5">
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1 min-w-0">
                     <Search className="w-4 h-4 text-[#8e95a2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -650,10 +669,82 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4 content-start">
+                  <MobileRaritySliders
+                    cards={filteredCards}
+                    selectedId={selectedCard?.id}
+                    isLocked={(card) =>
+                      shopMode === "buy" && getRarityLock(card.rarity).locked
+                    }
+                    onCardClick={(card) => {
+                      if (shopMode === "buy" && getRarityLock(card.rarity).locked) return;
+                      setSelectedId(card.id);
+                      setPopupCard(card);
+                    }}
+                    renderCardFooter={(card) => {
+                      const isOwned = ownedIds.includes(card.id);
+                      const rarityLock =
+                        shopMode === "buy"
+                          ? getRarityLock(card.rarity)
+                          : { locked: false, requiredLevel: 1 };
+                      const displayPrice =
+                        shopMode === "buy" ? card.price : Math.round(card.price * 0.8);
+                      const cantAfford = shopMode === "buy" && coins < card.price;
+                      return (
+                        <div
+                          style={{ backgroundColor: "#101216", borderColor: "#252830" }}
+                          className="flex items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2"
+                        >
+                          <span
+                            style={{ color: "#FFFFFF" }}
+                            className="flex items-center gap-1 text-xs font-black tabular-nums truncate"
+                          >
+                            <Coin />
+                            <span>{displayPrice.toLocaleString()}</span>
+                          </span>
+                          {shopMode === "buy" ? (
+                            <button
+                              type="button"
+                              disabled={isOwned || cantAfford || rarityLock.locked}
+                              onClick={() => setConfirmAction({ type: "buy", card })}
+                              className={`h-7 px-2.5 text-[10px] font-black uppercase rounded transition shrink-0 ${
+                                rarityLock.locked
+                                  ? "bg-[#1b1e26] text-amber-400"
+                                  : isOwned
+                                  ? "bg-[#1b1e26] text-[#8e95a2]"
+                                  : cantAfford
+                                  ? "bg-[#1b1e26] text-zinc-500"
+                                  : "bg-[var(--accent)] text-[var(--accent-fg)]"
+                              }`}
+                            >
+                              {rarityLock.locked
+                                ? `Lv.${rarityLock.requiredLevel}`
+                                : isOwned
+                                ? "Owned"
+                                : cantAfford
+                                ? "Low"
+                                : "Buy"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ type: "sell", card })}
+                              className="h-7 px-2.5 text-[10px] font-black uppercase rounded bg-rose-600 text-white shrink-0"
+                            >
+                              Sell
+                            </button>
+                          )}
+                        </div>
+                      );
+                    }}
+                  />
+                  <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3 content-start">
                     {filteredCards.slice(0, visibleCount).map((card) => {
                     const isSelected = selectedCard?.id === card.id;
                     const isOwned = ownedIds.includes(card.id);
+                    const rarityLock =
+                      shopMode === "buy"
+                        ? getRarityLock(card.rarity)
+                        : { locked: false, requiredLevel: 1 };
                     const displayPrice =
                       shopMode === "buy"
                         ? card.price
@@ -673,8 +764,10 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                         <GameCard
                           card={card}
                           selected={isSelected}
+                          locked={rarityLock.locked}
                           className="!w-full"
                           onClick={() => {
+                            if (rarityLock.locked) return;
                             setSelectedId(card.id);
                             setPopupCard(card);
                           }}
@@ -781,6 +874,10 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                     const tierStyle = PACK_TIER_META[pack.tier];
                     const busy = packBusy === pack.id;
                     const cantAfford = coins < pack.price;
+                    const packRarityLock =
+                      pack.tier === "Epic" || pack.tier === "Legendary"
+                        ? getRarityLock(pack.tier)
+                        : { locked: false, requiredLevel: 1 };
 
                     return (
                       <article
@@ -835,19 +932,25 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                             <div className="grid grid-cols-2 gap-2">
                               <button
                                 type="button"
-                                disabled={busy || cantAfford}
+                                disabled={busy || cantAfford || packRarityLock.locked}
                                 onClick={() => void buyPack(pack)}
                                 className={`h-9 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] text-white text-[11px] font-black italic uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS}`}
                               >
-                                {busy ? "..." : "Buy"}
+                                {packRarityLock.locked
+                                  ? `Lv.${packRarityLock.requiredLevel}`
+                                  : busy
+                                  ? "..."
+                                  : "Buy"}
                               </button>
                               <button
                                 type="button"
-                                disabled={held < 1 || busy}
+                                disabled={held < 1 || busy || packRarityLock.locked}
                                 onClick={() => void openPack(pack)}
                                 className={`h-9 bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-[11px] font-black italic uppercase tracking-wider transition cursor-pointer disabled:bg-[#1b1e26] disabled:text-zinc-500 disabled:cursor-not-allowed ${CTA_CUT} ${FOCUS}`}
                               >
-                                Open{held > 0 ? ` (${held})` : ""}
+                                {packRarityLock.locked
+                                  ? "Locked"
+                                  : `Open${held > 0 ? ` (${held})` : ""}`}
                               </button>
                             </div>
                           </div>
@@ -1135,52 +1238,43 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                 (pull, index) => {
                   const isRevealed = index < revealCount;
                   const { card, isNew, shardsGained } = pull;
-                  if (!isRevealed) {
-                    return (
-                      <button
-                        key={`hidden-${card.id}-${index}`}
-                        type="button"
-                        onClick={() => setRevealCount((c) => Math.max(c, index + 1))}
-                        className={`aspect-[3/4] border border-[#2f3340] bg-[#101216] flex flex-col items-center justify-center gap-2 hover:border-[var(--accent)] transition cursor-pointer ${CUT_SM}`}
-                      >
-                        <span className="text-2xl font-black text-[var(--accent)]">?</span>
-                        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                          Tap to Reveal
-                        </span>
-                      </button>
-                    );
-                  }
                   return (
-                    <div
+                    <ScratchCardReveal
                       key={`${card.id}-${index}`}
-                      className={`anim-enter-bottom overflow-hidden border border-[#252830] bg-[#101216] relative ${CUT_SM}`}
+                      revealed={isRevealed}
+                      rarityLabel={card.rarity}
+                      onRevealed={() => setRevealCount((c) => Math.max(c, index + 1))}
                     >
-                      <span
-                        className={`absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                          isNew
-                            ? "bg-emerald-500 text-black"
-                            : "bg-fuchsia-500 text-white"
-                        }`}
+                      <div
+                        className={`overflow-hidden border border-[#252830] bg-[#101216] relative ${CUT_SM}`}
                       >
-                        {isNew ? "NEW" : `DUPE +${shardsGained} SHARDS`}
-                      </span>
-                      <div className="aspect-[3/4] bg-[#15191f] overflow-hidden">
-                        <img
-                          src={card.portraitUrl}
-                          alt={card.name}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover object-top"
-                        />
-                      </div>
-                      <div className="p-2.5 border-t border-[#252830]">
-                        <div className="truncate font-display text-sm font-black italic uppercase">
-                          {card.name}
+                        <span
+                          className={`absolute left-2 top-2 z-10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                            isNew
+                              ? "bg-emerald-500 text-black"
+                              : "bg-fuchsia-500 text-white"
+                          }`}
+                        >
+                          {isNew ? "NEW" : `DUPE +${shardsGained} SHARDS`}
+                        </span>
+                        <div className="aspect-[3/4] bg-[#15191f] overflow-hidden">
+                          <img
+                            src={card.portraitUrl}
+                            alt={card.name}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover object-top"
+                          />
                         </div>
-                        <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] tabular-nums">
-                          {card.rarity} · OVR {card.overall}
+                        <div className="p-2.5 border-t border-[#252830]">
+                          <div className="truncate font-display text-sm font-black italic uppercase">
+                            {card.name}
+                          </div>
+                          <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] tabular-nums">
+                            {card.rarity} · OVR {card.overall}
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    </ScratchCardReveal>
                   );
                 }
               )}

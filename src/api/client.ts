@@ -77,7 +77,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
   }
   return normalizeMediaPayload(data) as T;
 }
@@ -89,11 +93,14 @@ export type BackendBattleMode =
   | "team"
   | "survival";
 
+export type RoundModifier = "normal" | "reverse" | "double_damage";
+
 export interface BackendBattleState {
   id: string;
   mode: BackendBattleMode;
   status: "active" | "completed";
   currentRound: number;
+  currentRoundModifier?: RoundModifier;
   maxRounds: number;
   playerScore: number;
   aiScore: number;
@@ -105,6 +112,7 @@ export interface BackendBattleState {
   playerAbilityCooldowns?: Record<string, number>;
   playerDebuffUntilRound?: number;
   aiDebuffUntilRound?: number;
+  playerDoubleDownUsed?: boolean;
   usedAttributes: (keyof PerformerAttributes)[];
   turnOwner: "player" | "ai";
   pendingAiMove?: {
@@ -126,6 +134,68 @@ export interface BackendBattleState {
   endStoryDialogue?: string;
   endVideoUrl?: string;
   seasonVictoryScene?: { event?: "firstEncounter" | "firstLoss" | "firstVictory"; speaker: string; lines: string[]; backgroundUrl: string; portraitUrl: string; musicUrl?: string; soundUrl?: string; nodes?: { id: string; speaker?: string; text: string; portraitUrl?: string; choices?: { label: string; nextNodeId: string; fetish?: string }[] }[]; selectedFetish?: string };
+}
+
+export type PvpBattleMode = "quick_duel" | "best_of_five" | "draft" | "team";
+
+export interface PvpRoundResult {
+  roundNumber: number;
+  attribute: keyof PerformerAttributes;
+  playerValue: number;
+  opponentValue: number;
+  damage: number;
+  destroyedCardName?: string;
+  winner: "player" | "opponent" | "draw";
+  narrative: string;
+  playerCard: Performer;
+  opponentCard: Performer;
+  playerType?: string;
+  opponentType?: string;
+  playerAbilityUsed?: string | null;
+  opponentAbilityUsed?: string | null;
+  typeAdvantage?: "player" | "opponent" | "none";
+  debuffAppliedTo?: "player" | "opponent" | null;
+  modifier?: RoundModifier;
+}
+
+export interface PvpMatchState {
+  id: string;
+  mode: PvpBattleMode;
+  isPrivate: boolean;
+  roomCode: string | null;
+  status: "waiting" | "active" | "completed" | "cancelled";
+  version: number;
+  role: "player1" | "player2";
+  isMyTurn: boolean;
+  turnPhase: "pick_lead" | "pick_counter";
+  turnDeadline: string | null;
+  pendingAttribute: keyof PerformerAttributes | null;
+  currentRound: number;
+  currentRoundModifier?: RoundModifier;
+  maxRounds: number;
+  playerScore: number;
+  opponentScore: number;
+  playerName: string;
+  playerAvatarUrl?: string;
+  opponentName: string;
+  opponentAvatarUrl?: string;
+  playerDeck: Performer[];
+  opponentDeck: Performer[];
+  playerCardHp: Record<string, number>;
+  opponentCardHp: Record<string, number>;
+  playerCooldowns: Record<string, number>;
+  playerAbilityCooldowns?: Record<string, number>;
+  playerDebuffUntilRound?: number;
+  opponentDebuffUntilRound?: number;
+  playerDoubleDownUsed?: boolean;
+  usedAttributes: (keyof PerformerAttributes)[];
+  narrativeLog: string[];
+  winner?: "player" | "opponent" | "draw";
+  forfeitedBy?: "player" | "opponent";
+  rewardCoins: number;
+  rewardExp: number;
+  latestRoundResult: PvpRoundResult | null;
+  opponentJoined: boolean;
 }
 
 export interface DailyContractItem {
@@ -350,6 +420,7 @@ export const api = {
         playerCardId: string;
         attribute: keyof PerformerAttributes;
         useAbility?: boolean;
+        doubleDown?: boolean;
       }
     ) =>
       request<{
@@ -372,6 +443,7 @@ export const api = {
           aiAbilityUsed?: string | null;
           typeAdvantage?: "player" | "ai" | "none";
           debuffAppliedTo?: "player" | "ai" | null;
+          modifier?: RoundModifier;
         };
         battle: BackendBattleState;
         user: UserProfile;
@@ -392,6 +464,43 @@ export const api = {
           rewardExp: number;
         }[];
       }>("/battles/history"),
+  },
+
+  pvp: {
+    quickMatch: (body: { mode: PvpBattleMode; playerCardIds?: string[] }) =>
+      request<{ match: PvpMatchState }>("/pvp/quick-match", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    createRoom: (body: { mode: PvpBattleMode; playerCardIds?: string[] }) =>
+      request<{ match: PvpMatchState }>("/pvp/room/create", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    joinRoom: (body: { roomCode: string; playerCardIds?: string[] }) =>
+      request<{ match: PvpMatchState }>("/pvp/room/join", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    get: (matchId: string) =>
+      request<{ match: PvpMatchState; user?: UserProfile }>(`/pvp/${matchId}`),
+    play: (
+      matchId: string,
+      body: {
+        cardId: string;
+        attribute?: keyof PerformerAttributes;
+        useAbility?: boolean;
+        doubleDown?: boolean;
+      }
+    ) =>
+      request<{ match: PvpMatchState; user?: UserProfile }>(`/pvp/${matchId}/play`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    cancel: (matchId: string) =>
+      request<{ match: PvpMatchState; user?: UserProfile }>(`/pvp/${matchId}/cancel`, {
+        method: "POST",
+      }),
   },
 
   stories: {

@@ -75,6 +75,8 @@ export interface UserProfile {
   shards?: number;
   packPityCounter?: number;
   dailyStreak?: number;
+  winStreak?: number;
+  bestWinStreak?: number;
   lastDailyClaimDate?: string;
   streakFreezeUsedDate?: string;
   wishlistCardIds?: string[];
@@ -230,6 +232,7 @@ export interface TransactionItem {
 
 export type ActiveScreen =
   | "dashboard"
+  | "bento"
   | "shop"
   | "collection"
   | "profile"

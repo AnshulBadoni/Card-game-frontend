@@ -1,12 +1,10 @@
 import React from "react";
 import {
-  BookOpen,
-  CalendarDays,
   Coins,
-  Home,
   Layers,
   LayoutGrid,
   Swords,
+  User,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { ActiveScreen } from "../types/game";
@@ -26,12 +24,11 @@ interface NavItem {
 }
 
 const ITEMS: NavItem[] = [
-  { id: "dashboard", label: "Home", icon: Home },
-  { id: "shop", label: "Market", icon: Coins },
-  { id: "collection", label: "My Cards", shortLabel: "Cards", icon: Layers },
+  { id: "bento", label: "Home", icon: LayoutGrid },
   { id: "battle", label: "Battle", icon: Swords },
-  { id: "stories", label: "Stories", icon: BookOpen },
-  { id: "season", label: "Season", icon: CalendarDays },
+  { id: "collection", label: "Cards", icon: Layers },
+  { id: "shop", label: "Market", icon: Coins },
+  { id: "profile", label: "Profile", icon: User },
   { id: "admin", label: "Extras", icon: LayoutGrid, adminOnly: true },
 ];
 
@@ -66,7 +63,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <div
         className={`
           mx-auto grid w-full max-w-[540px]
-          ${isAdmin ? "grid-cols-7" : "grid-cols-6"} gap-0.5
+          ${isAdmin ? "grid-cols-6" : "grid-cols-5"} gap-0.5
           md:flex md:w-auto md:max-w-none md:items-center md:gap-0.5
         `}
       >

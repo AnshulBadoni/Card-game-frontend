@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { UserProfile } from "../types/game";
-import { api } from "../api/client";
+import { api, type AvatarItem } from "../api/client";
 
 interface ProfileScreenProps {
   player: UserProfile;
@@ -8,6 +8,7 @@ interface ProfileScreenProps {
   ownedCount: number;
   catalogueCount: number;
   onOpenCollection: () => void;
+  onAvatarUpdated?: (user: UserProfile) => void;
   onBack: () => void;
 }
 
@@ -282,11 +283,58 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   ownedCount,
   catalogueCount,
   onOpenCollection,
+  onAvatarUpdated,
   onBack,
 }) => {
   const [progressionData, setProgressionData] = useState<ProgressionSnapshot | null>(null);
   const [progressionError, setProgressionError] = useState("");
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [avatarsList, setAvatarsList] = useState<AvatarItem[]>([]);
+  const [ownedAvatarIds, setOwnedAvatarIds] = useState<string[]>([]);
+  const [avatarLoading, setAvatarLoading] = useState(false);
+  const [avatarBusyId, setAvatarBusyId] = useState<string | null>(null);
+  const [avatarMsg, setAvatarMsg] = useState("");
   const profilePlayer = progressionData?.user ?? player;
+
+  const openAvatarPicker = async () => {
+    setAvatarPickerOpen(true);
+    setAvatarMsg("");
+    if (avatarsList.length > 0) return;
+    setAvatarLoading(true);
+    try {
+      const [avRes, ownRes] = await Promise.all([
+        api.users.avatars(),
+        api.users.avatarOwnership().catch(() => ({ ownedAvatarIds: [] })),
+      ]);
+      setAvatarsList(avRes.avatars ?? []);
+      setOwnedAvatarIds(ownRes.ownedAvatarIds ?? []);
+    } catch (err) {
+      setAvatarMsg(err instanceof Error ? err.message : "Failed to load avatars.");
+    } finally {
+      setAvatarLoading(false);
+    }
+  };
+
+  const handleEquipAvatar = async (av: AvatarItem) => {
+    if (avatarBusyId) return;
+    setAvatarBusyId(av.id);
+    setAvatarMsg("");
+    try {
+      const isOwned = av.price <= 0 || ownedAvatarIds.includes(av.id);
+      const res = isOwned
+        ? await api.users.selectAvatar(av.id)
+        : await api.marketplace.buyAvatar(av.id).then(async () => {
+            setOwnedAvatarIds((prev) => [...prev, av.id]);
+            return api.users.selectAvatar(av.id);
+          });
+      onAvatarUpdated?.(res.user);
+      setAvatarPickerOpen(false);
+    } catch (err) {
+      setAvatarMsg(err instanceof Error ? err.message : "Unable to change avatar.");
+    } finally {
+      setAvatarBusyId(null);
+    }
+  };
   useEffect(() => {
     let active = true;
     api.progression.getSummary().then((result) => {
@@ -428,6 +476,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             >
               Collection
             </button>
+
+            <button
+              type="button"
+              onClick={() => void openAvatarPicker()}
+              className={tabClass(false)}
+            >
+              Change Avatar
+            </button>
           </nav>
 
           {/* Center presentation */}
@@ -527,10 +583,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </div>
               )}
 
-              <div className="absolute inset-x-0 bottom-1 text-center">
+              <div className="absolute inset-x-0 bottom-1 flex items-center justify-center gap-2">
                 <span className="bg-[var(--bg-surface)] px-4 py-1 text-sm font-black uppercase">
                   {profilePlayer.username}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => void openAvatarPicker()}
+                  className="border border-[var(--border-strong)] bg-[var(--accent)] px-3 py-1 text-[11px] font-black uppercase text-[var(--accent-fg)] cursor-pointer"
+                >
+                  Change Avatar
+                </button>
               </div>
             </section>
           )}
@@ -722,6 +785,93 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </ol>
         </div>
       </div>
+
+      {avatarPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center"
+          onClick={() => setAvatarPickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[82vh] flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-[var(--text-primary)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="font-display text-lg font-black uppercase italic">
+                  Change Avatar
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Select an unlocked avatar or unlock one with Gold.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen(false)}
+                className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            {avatarMsg && (
+              <p className="mb-2 text-xs font-semibold text-rose-500">{avatarMsg}</p>
+            )}
+
+            {avatarLoading ? (
+              <div className="py-10 text-center text-xs text-[var(--text-secondary)]">
+                Loading avatars…
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-4">
+                {avatarsList.map((av) => {
+                  const isCurrent = profilePlayer.avatarId === av.id;
+                  const isOwned = av.price <= 0 || ownedAvatarIds.includes(av.id);
+                  return (
+                    <button
+                      key={av.id}
+                      type="button"
+                      disabled={Boolean(avatarBusyId)}
+                      onClick={() => void handleEquipAvatar(av)}
+                      className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition cursor-pointer ${
+                        isCurrent
+                          ? "border-[var(--accent)] bg-[var(--bg-elevated)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      <img
+                        src={av.imageUrl}
+                        alt={av.name}
+                        referrerPolicy="no-referrer"
+                        className="h-16 w-16 rounded-lg object-cover object-top"
+                      />
+                      <span className="w-full truncate text-[11px] font-bold">
+                        {av.name}
+                      </span>
+                      <span
+                        className={`text-[10px] font-black uppercase ${
+                          isCurrent
+                            ? "text-[var(--accent)]"
+                            : isOwned
+                            ? "text-emerald-400"
+                            : "text-amber-400"
+                        }`}
+                      >
+                        {avatarBusyId === av.id
+                          ? "Saving…"
+                          : isCurrent
+                          ? "Equipped"
+                          : isOwned
+                          ? "Equip"
+                          : `${av.price} G`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 };

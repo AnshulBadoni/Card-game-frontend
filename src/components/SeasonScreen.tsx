@@ -150,7 +150,7 @@ function MilestoneRing({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
         {claimed ? (
-          <Check size={18} className="stroke-[3] text-emerald-500" />
+          <Check size={18} className="stroke-3 text-emerald-500" />
         ) : (
           <span
             className={`font-display text-sm font-black italic tabular-nums ${

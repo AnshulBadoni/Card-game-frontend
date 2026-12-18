@@ -10,6 +10,7 @@ import {
   loadSavedThemeId,
 } from "./utils/theme";
 import { DashboardScreen } from "./components/DashboardScreen";
+import { BentoDashboardScreen } from "./components/BentoDashboardScreen";
 import { ShopScreen } from "./components/ShopScreen";
 import { CollectionScreen } from "./components/CollectionScreen";
 import { StoryScreen } from "./components/StoryScreen";
@@ -56,6 +57,7 @@ const CLUB_EVENTS: ClubEvent[] = [
 
 const SCREEN_TO_PATH: Record<ActiveScreen, string> = {
   dashboard: "/",
+  bento: "/bento",
   shop: "/market",
   collection: "/my-cards",
   profile: "/profile",
@@ -87,6 +89,7 @@ export const App: React.FC = () => {
   const [screen, setScreen] = useState<ActiveScreen>(() =>
     pathToScreen(window.location.pathname),
   );
+  const [openPvpOnBattle, setOpenPvpOnBattle] = useState(false);
 
   const [cards, setCards] = useState<Performer[]>([]);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
@@ -354,7 +357,13 @@ export const App: React.FC = () => {
         setUser(res.user);
         await refreshGameData();
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        const status = (err as { status?: number } | null)?.status;
+        if (status === 401) {
+          setAuthToken(null);
+          setUser(null);
+          return;
+        }
         try {
           const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
           const snapshot = raw ? JSON.parse(raw) : null;
@@ -439,7 +448,16 @@ export const App: React.FC = () => {
             // Keep the battle-only cached session until data can refresh.
           }
         }
-      } catch {
+      } catch (err: unknown) {
+        const status = (err as { status?: number } | null)?.status;
+        if (status === 401) {
+          if (active) {
+            setAuthToken(null);
+            setOfflineSession(false);
+            setUser(null);
+          }
+          return;
+        }
         if (active && !offlineSession) {
           setOfflineSession(true);
           navigateTo("battle");
@@ -822,6 +840,40 @@ export const App: React.FC = () => {
           seasonVillainUrl={seasonVillainUrl}
           seasonVillainName={seasonVillainName}
         />
+      ) : screen === "bento" ? (
+        <BentoDashboardScreen
+          key="bento-dashboard"
+          cards={cards}
+          ownedIds={ownedIds}
+          rewards={[]}
+          events={CLUB_EVENTS}
+          leaderboard={leaderboard}
+          isAdmin={isAdmin}
+          onClaimReward={() => {}}
+          onUserUpdated={handleUserUpdatedFromBattle}
+          onNavigate={navigateTo}
+          playerName={user.username}
+          level={user.level}
+          userCoins={user.coins}
+          userXpPct={user.xpPct}
+          userShards={user.shards ?? 0}
+          packPityCounter={user.packPityCounter ?? 0}
+          userEnergy={user.energy ?? 100}
+          userMaxEnergy={user.maxEnergy ?? 100}
+          winStreak={user.winStreak ?? 0}
+          onEnergyClick={() => setShowEnergyModal(true)}
+          onOpenPvp={() => {
+            setOpenPvpOnBattle(true);
+            navigateTo("battle");
+          }}
+          onNotify={() => setShowInbox(true)}
+          unreadCount={inboxUnreadCount}
+          colorMode={colorMode}
+          onToggleColorMode={toggleColorMode}
+          lobbyAvatarUrl={resolveMediaUrl(currentAvatar?.imageUrl) || undefined}
+          seasonVillainUrl={seasonVillainUrl}
+          seasonVillainName={seasonVillainName}
+        />
       ) : screen === "profile" ? (
         <ProfileScreen
           player={user}
@@ -829,6 +881,11 @@ export const App: React.FC = () => {
           ownedCount={ownedCards.length}
           catalogueCount={cards.length}
           onOpenCollection={() => navigateTo("collection")}
+          onAvatarUpdated={(nextUser) => {
+            setUser(nextUser);
+            void refreshGameData();
+            showToast("Avatar updated.");
+          }}
           onBack={() => navigateTo("dashboard")}
         />
       ) : screen === "shop" ? (
@@ -857,10 +914,13 @@ export const App: React.FC = () => {
           playerLevel={user.level}
           playerXpPct={user.xpPct}
           playerShards={user.shards ?? 0}
+          winStreak={user.winStreak ?? 0}
           initialBotId={seasonBattleCtx?.botId ?? storyBattleCtx?.botId ?? null}
           initialStoryId={storyBattleCtx?.storyId ?? null}
           initialSeasonId={seasonBattleCtx?.seasonId ?? null}
           initialSeasonEncounterId={seasonBattleCtx?.encounterId ?? null}
+          initialPvpOpen={openPvpOnBattle}
+          onPvpOpened={() => setOpenPvpOnBattle(false)}
           onSeasonBattleStarted={() => setSeasonBattleCtx(null)}
           onUserUpdated={handleUserUpdatedFromBattle}
           onStoryCleared={handleCompleteStory}
