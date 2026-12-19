@@ -63,6 +63,13 @@ const STAT_BARS: { key: keyof Performer["attributes"]; label: string }[] = [
   { key: "pop", label: "Pop" },
 ];
 
+const PACK_ART_BY_TIER: Record<string, string> = {
+  Common: "/assets/packs/pack-common.jpg",
+  Rare: "/assets/packs/pack-rare.jpg",
+  Epic: "/assets/packs/pack-epic.jpg",
+  Legendary: "/assets/packs/pack-legendary.jpg",
+};
+
 const PACK_TIER_META: Record<
   Rarity,
   { border: string; badge: string; odds: string }
@@ -135,7 +142,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
   const [revealedPulls, setRevealedPulls] = useState<
     { card: Performer; isNew: boolean; shardsGained: number }[] | null
   >(null);
-  const [revealCount, setRevealCount] = useState(1);
+  const [revealedIndices, setRevealedIndices] = useState<number[]>([]);
   const [energyBundles, setEnergyBundles] = useState<
     { id: string; energy: number; goldCost: number; enabled: boolean }[]
   >([]);
@@ -233,7 +240,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
             shardsGained: 0,
           }))
       );
-      setRevealCount(1);
+      setRevealedIndices([]);
       setPackRevealMeta({
         totalShardsGained: result.totalShardsGained ?? 0,
         pityTriggered: Boolean(result.pityTriggered),
@@ -427,9 +434,9 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
     <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y bg-transparent text-white">
       <div className="max-w-[1440px] w-full mx-auto px-0 md:px-6 pt-3 md:pt-4 pb-28 sm:pb-24 flex flex-col gap-3 md:gap-4">
         {/* ── Header Bar (matches Dashboard & Profile) ── */}
-        <header className="anim-enter-top px-3 md:px-0 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h1 className="font-display text-xl sm:text-2xl font-black italic uppercase tracking-tight">
+        <header className="anim-enter-top px-3 md:px-0 flex items-center justify-between gap-2 md:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <h1 className="truncate font-display text-base sm:text-2xl font-black italic uppercase tracking-tight">
               Transfer Market
             </h1>
             {unopenedPackCount > 0 && activeTab !== "packs" && (
@@ -446,13 +453,13 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <div className="flex items-center border border-[#252830] bg-[#15171c]/90 divide-x divide-[#252830] overflow-hidden">
-              <div className="px-3 sm:px-4 py-2">
-                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
+              <div className="px-2.5 sm:px-4 py-1.5 sm:py-2">
+                <div className="text-[8px] sm:text-[9px] font-black tracking-[0.16em] sm:tracking-[0.2em] text-[#8e95a2] uppercase">
                   Balance
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5 font-display text-base sm:text-lg font-black tabular-nums leading-none">
+                <div className="mt-0.5 flex items-center gap-1 sm:gap-1.5 font-display text-sm sm:text-lg font-black tabular-nums leading-none">
                   <Coin />
                   <span>{coins.toLocaleString()}</span>
                 </div>
@@ -843,7 +850,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                     Card Packs
                   </h2>
                   <p className="mt-0.5 text-xs text-[#8e95a2]">
-                    4 cards per pack (75% lower tier, 25% guaranteed tier). Duplicates convert to Upgrade Shards.
+                    4 collectible cards per pack. Duplicates convert to Upgrade Shards.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -879,23 +886,22 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                         ? getRarityLock(pack.tier)
                         : { locked: false, requiredLevel: 1 };
 
+                    const packArtUrl =
+                      pack.imageUrl ||
+                      PACK_ART_BY_TIER[pack.tier] ||
+                      PACK_ART_BY_TIER.Common;
+
                     return (
                       <article
                         key={pack.id}
                         className={`overflow-hidden border ${tierStyle.border} bg-[#101216] flex flex-col ${CUT}`}
                       >
                         <div className="relative aspect-[16/10] bg-[#171b22] overflow-hidden border-b border-[#252830]">
-                          {pack.imageUrl ? (
-                            <img
-                              src={pack.imageUrl}
-                              alt={pack.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="grid h-full place-items-center font-display text-5xl font-black italic text-white/15">
-                              {pack.tier}
-                            </div>
-                          )}
+                          <img
+                            src={packArtUrl}
+                            alt={pack.name}
+                            className="h-full w-full object-cover"
+                          />
                           <span
                             className={`absolute left-2.5 top-2.5 px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.18em] ${tierStyle.badge}`}
                           >
@@ -1197,22 +1203,27 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                     : ""}
                 </div>
                 <h3 className="mt-0.5 font-display text-xl font-black italic uppercase">
-                  Card Reveal ({Math.min(revealCount, revealedCards.length)} / {revealedCards.length})
+                  Card Reveal ({revealedIndices.length} / {revealedCards.length})
                 </h3>
               </div>
               <div className="flex items-center gap-2">
-                {revealCount < revealedCards.length ? (
+                {revealedIndices.length < revealedCards.length ? (
                   <>
                     <button
                       type="button"
-                      onClick={() => setRevealCount((c) => Math.min(revealedCards.length, c + 1))}
+                      onClick={() =>
+                        setRevealedIndices((prev) => {
+                          const nextIdx = revealedCards.findIndex((_, i) => !prev.includes(i));
+                          return nextIdx >= 0 ? [...prev, nextIdx] : prev;
+                        })
+                      }
                       className={`h-9 px-4 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider cursor-pointer hover:brightness-110 ${CTA_CUT} ${FOCUS}`}
                     >
                       Reveal Next
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRevealCount(revealedCards.length)}
+                      onClick={() => setRevealedIndices(revealedCards.map((_, i) => i))}
                       className={`h-9 px-4 border border-[#252830] bg-[#101216] text-zinc-200 text-xs font-black uppercase tracking-wider cursor-pointer hover:border-white/30 ${CTA_CUT} ${FOCUS}`}
                     >
                       Reveal All
@@ -1236,14 +1247,18 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(revealedPulls ?? revealedCards.map((card) => ({ card, isNew: true, shardsGained: 0 }))).map(
                 (pull, index) => {
-                  const isRevealed = index < revealCount;
+                  const isRevealed = revealedIndices.includes(index);
                   const { card, isNew, shardsGained } = pull;
                   return (
                     <ScratchCardReveal
                       key={`${card.id}-${index}`}
                       revealed={isRevealed}
                       rarityLabel={card.rarity}
-                      onRevealed={() => setRevealCount((c) => Math.max(c, index + 1))}
+                      onRevealed={() =>
+                        setRevealedIndices((prev) =>
+                          prev.includes(index) ? prev : [...prev, index]
+                        )
+                      }
                     >
                       <div
                         className={`overflow-hidden border border-[#252830] bg-[#101216] relative ${CUT_SM}`}

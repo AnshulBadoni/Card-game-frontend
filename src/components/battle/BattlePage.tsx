@@ -19,6 +19,7 @@ import type { BotOpponent, Performer, PerformerAttributes, UserProfile } from ".
 import { GameCard } from "../GameCard";
 import { MediaPlayer } from "../MediaPlayer";
 import { PvpBattleView } from "./PvpBattleView";
+import { playRoundWinChime } from "../../utils/feedback";
 
 interface BattlePageProps {
   ownedCards: Performer[];
@@ -31,6 +32,9 @@ interface BattlePageProps {
   playerXpPct?: number;
   playerShards?: number;
   winStreak?: number;
+  packPityCounter?: number;
+  preselectedCardId?: string | null;
+  onClearPreselectedCard?: () => void;
   initialBotId?: string | null;
   initialStoryId?: string | null;
   initialSeasonId?: string | null;
@@ -821,6 +825,9 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   playerXpPct = 0,
   playerShards = 0,
   winStreak = 0,
+  packPityCounter = 0,
+  preselectedCardId = null,
+  onClearPreselectedCard,
   initialBotId,
   initialStoryId,
   initialSeasonId,
@@ -861,13 +868,62 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   const [offlineMode, setOfflineMode] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [clashModal, setClashModal] = useState<RoundClashData | null>(null);
+  useEffect(() => {
+    if (clashModal?.winner === "player") {
+      playRoundWinChime();
+    }
+  }, [clashModal]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [doubleDown, setDoubleDown] = useState(false);
+  const [handWrap, setHandWrap] = useState(true);
   const [showEndVideo, setShowEndVideo] = useState(false);
   const [showVersus, setShowVersus] = useState(false);
   const [timeLeft, setTimeLeft] = useState(60);
   const [loading, setLoading] = useState(false);
   const [botRankLevels, setBotRankLevels] = useState<Record<string, number>>({});
+  const [postMatchContracts, setPostMatchContracts] = useState<{
+    done: number;
+    total: number;
+    nextTask: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!preselectedCardId || !ownedCards.some((c) => c.id === preselectedCardId)) return;
+    const others = [...ownedCards]
+      .filter((c) => c.id !== preselectedCardId)
+      .sort((a, b) => b.overall - a.overall)
+      .slice(0, 4)
+      .map((c) => c.id);
+    setSelectedDeckIds([preselectedCardId, ...others]);
+    const bo5Mode = MODES.find((m) => m.id === "best_of_five") ?? MODES[0];
+    if (bo5Mode) {
+      setSelectedModeId(bo5Mode.id);
+      setSetupMode(bo5Mode);
+    }
+    onClearPreselectedCard?.();
+  }, [preselectedCardId, ownedCards, onClearPreselectedCard]);
+
+  useEffect(() => {
+    if (!battle || battle.status === "active") return;
+    let active = true;
+    api.dailyContracts
+      .getToday()
+      .then((res) => {
+        if (!active) return;
+        const list = res.assignment.contracts ?? [];
+        const done = list.filter((c) => c.completed).length;
+        const next = list.find((c) => !c.completed) ?? list[0] ?? null;
+        setPostMatchContracts({
+          done,
+          total: list.length,
+          nextTask: next ? `${next.description || next.title} (${next.progress}/${next.target})` : "All daily contracts complete",
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [battle]);
 
   useEffect(() => {
     let active = true;
@@ -1480,6 +1536,59 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                         />
                       </div>
                     </div>
+
+                    {/* Almost-There Retention Hooks: Win Streak, Pity, Daily Contracts */}
+                    <div className={`px-3.5 py-2.5 text-xs space-y-2 ${INSET}`}>
+                      <div>
+                        <div className="mb-1 flex items-center justify-between font-bold">
+                          <span className={SUB}>Win Streak Ladder</span>
+                          <span className="tabular-nums text-amber-400">
+                            {winStreak}/7 Wins {winStreak >= 3 ? `(${winStreak >= 7 ? "2.0×" : winStreak >= 5 ? "1.5×" : "1.25×"})` : ""}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden bg-[var(--bg-hover)]">
+                          <div
+                            className="h-full bg-amber-400 transition-all"
+                            style={{ width: `${Math.min(100, Math.round((winStreak / 7) * 100))}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between font-bold">
+                          <span className={SUB}>Guaranteed Epic Pity</span>
+                          <span className="tabular-nums text-fuchsia-400">{packPityCounter}/10 Packs</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden bg-[var(--bg-hover)]">
+                          <div
+                            className="h-full bg-fuchsia-500 transition-all"
+                            style={{ width: `${Math.min(100, Math.round((packPityCounter / 10) * 100))}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {postMatchContracts && (
+                        <div>
+                          <div className="mb-1 flex items-center justify-between font-bold">
+                            <span className={SUB}>Daily Contracts</span>
+                            <span className="tabular-nums text-emerald-400">
+                              {postMatchContracts.done}/{postMatchContracts.total}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden bg-[var(--bg-hover)]">
+                            <div
+                              className="h-full bg-emerald-500 transition-all"
+                              style={{
+                                width: `${postMatchContracts.total > 0 ? Math.round((postMatchContracts.done / postMatchContracts.total) * 100) : 0}%`,
+                              }}
+                            />
+                          </div>
+                          <p className={`mt-1 truncate text-[10px] ${MUTED}`}>
+                            {postMatchContracts.nextTask}
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1494,7 +1603,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                     }
                     className={`${PRIMARY} col-span-2`}
                   >
-                    {loading ? "Starting…" : "Rematch"}
+                    {loading ? "Starting…" : "Play Next (Rematch)"}
                   </button>
                   {!offlineMode && availableBots.length > 1 && (
                     <button
@@ -1525,71 +1634,73 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         ) : (
           /* ── Live Card Tabletop: Opponent Row -> Clash Bar -> Big Player Hand ── */
           <div className="flex min-h-0 flex-1 flex-col">
-            {/* Upper Tabletop: Opponent + Facedown Enemy Hand */}
-            <section className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 sm:px-6">
-              {/* Left: Opponent avatar + facedown sleeves */}
-              <div className="flex items-center gap-3">
-                {splashBot && (
-                  <BotPortrait
-                    bot={splashBot}
-                    className="h-12 w-12 shrink-0 border border-rose-500/40 bg-[var(--bg-surface)] object-cover object-top"
-                  />
-                )}
-                <div className="flex items-center gap-1.5" aria-label="Opponent hand">
-                  {aiDeck.map((card, i) => {
-                    const hp = battle.aiCardHp[card.id] ?? card.hp ?? 6;
-                    const maxHp = card.hp ?? 6;
-                    const ko = hp <= 0;
-                    const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
-                    return (
-                      <div
-                        key={card.id}
-                        title={ko ? "Knocked out" : `Enemy card ${i + 1}: ${hp}/${maxHp} HP`}
-                        className={`relative flex h-12 w-9 flex-col justify-between overflow-hidden border p-1 transition ${
-                          ko
-                            ? "border-[var(--border-subtle)] bg-[var(--bg-app)] opacity-35"
-                            : "border-rose-500/40 bg-[var(--bg-surface)]"
-                        }`}
-                      >
-                        <span className="text-center font-display text-[9px] font-black italic text-[var(--text-muted)]">
-                          {ko ? "KO" : `0${i + 1}`}
-                        </span>
-                        <div className="h-1 w-full bg-[var(--bg-hover)]">
-                          <div className="h-full bg-rose-500" style={{ width: `${hpPct}%` }} />
+            {/* Upper Tabletop: Responsive 2-Row Mobile / Single-Bar Desktop */}
+            <section className="flex shrink-0 flex-col gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 sm:px-6 sm:py-2.5">
+              {/* Row 1: Opponent + Live Turn Callout */}
+              <div className="flex items-center justify-between gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 shrink-0">
+                  {splashBot && (
+                    <BotPortrait
+                      bot={splashBot}
+                      className="h-10 w-10 sm:h-12 sm:w-12 shrink-0 border border-rose-500/40 bg-[var(--bg-surface)] object-cover object-top"
+                    />
+                  )}
+                  <div className="flex items-center gap-1" aria-label="Opponent hand">
+                    {aiDeck.map((card, i) => {
+                      const hp = battle.aiCardHp[card.id] ?? card.hp ?? 6;
+                      const maxHp = card.hp ?? 6;
+                      const ko = hp <= 0;
+                      const hpPct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
+                      return (
+                        <div
+                          key={card.id}
+                          title={ko ? "Knocked out" : `Enemy card ${i + 1}: ${hp}/${maxHp} HP`}
+                          className={`relative flex h-10 w-7 sm:h-12 sm:w-9 flex-col justify-between overflow-hidden border p-0.5 sm:p-1 transition ${
+                            ko
+                              ? "border-[var(--border-subtle)] bg-[var(--bg-app)] opacity-35"
+                              : "border-rose-500/40 bg-[var(--bg-surface)]"
+                          }`}
+                        >
+                          <span className="text-center font-display text-[8px] sm:text-[9px] font-black italic text-[var(--text-muted)]">
+                            {ko ? "KO" : `0${i + 1}`}
+                          </span>
+                          <div className="h-1 w-full bg-[var(--bg-hover)]">
+                            <div className="h-full bg-rose-500" style={{ width: `${hpPct}%` }} />
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              {/* Center/Right: Live Turn Callout & Stat Pills */}
-              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-3">
-                <div className="min-w-0 text-right">
+                <div className="min-w-0 flex-1 text-right">
                   {pendingMove ? (
-                    <div className="flex items-baseline justify-end gap-2">
+                    <div className="flex items-baseline justify-end gap-1.5">
                       <span className="text-[10px] font-black uppercase tracking-wider text-rose-500">
                         Counter {pendingMove.attribute}
                       </span>
-                      <span className="font-display text-2xl font-black italic leading-none tabular-nums text-rose-500">
+                      <span className="font-display text-xl sm:text-2xl font-black italic leading-none tabular-nums text-rose-500">
                         {pendingMove.aiValue}
                       </span>
                     </div>
                   ) : (
-                    <div className="font-display text-sm font-black uppercase italic tracking-tight sm:text-base">
-                      Your Turn — Tap a Stat on Any Card
+                    <div className="font-display text-xs sm:text-base font-black uppercase italic leading-tight tracking-tight truncate">
+                      Your Turn — Tap a Stat
                     </div>
                   )}
-                  {latestLog && <p className={`truncate text-[11px] ${MUTED}`}>{latestLog}</p>}
+                  {latestLog && <p className={`truncate text-[10px] sm:text-[11px] ${MUTED}`}>{latestLog}</p>}
                 </div>
+              </div>
 
-                <div className="flex flex-wrap items-center gap-1">
+              {/* Row 2: Double Down + Layout Toggle + Stat Pills */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5">
                   {!offlineMode && !finished && (
                     <button
                       type="button"
                       disabled={Boolean(battle.playerDoubleDownUsed)}
                       onClick={() => setDoubleDown((v) => !v)}
-                      className={`border px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.14em] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      className={`border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         doubleDown && !battle.playerDoubleDownUsed
                           ? "border-amber-400 bg-amber-400 text-slate-950"
                           : "border-amber-500/40 bg-amber-500/10 text-amber-400"
@@ -1602,13 +1713,23 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                         : "Double Down (2×)"}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setHandWrap((v) => !v)}
+                    className={`border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${SUB} hover:text-[var(--text-primary)] cursor-pointer`}
+                  >
+                    {handWrap ? "1-Row" : "Grid"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1">
                   {ATTR_PILLS.map(({ key, label }) => {
                     const isForced = pendingMove?.attribute === key;
                     const isUsed = !pendingMove && battle.usedAttributes.includes(key);
                     return (
                       <span
                         key={key}
-                        className={`border px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.14em] ${
+                        className={`border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.1em] ${
                           isForced
                             ? "border-rose-500 bg-rose-500 text-white"
                             : isUsed
@@ -1630,15 +1751,30 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               </div>
             )}
 
-            {/* Player Hand Arena — takes all remaining vertical height so cards are big and playable */}
-            <section className="flex min-h-0 flex-1 items-center overflow-x-auto px-3 py-3 sm:px-6">
-              <div className="mx-auto flex h-full w-max items-center gap-3 sm:gap-4">
+            {/* Player Hand Arena — flex-wrap grid by default (or 1-row scroll via toggle) */}
+            <section
+              className={`min-h-0 flex-1 px-3 py-3 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-4 ${
+                handWrap
+                  ? "overflow-y-auto"
+                  : "flex items-center overflow-x-auto"
+              }`}
+            >
+              <div
+                className={
+                  handWrap
+                    ? "mx-auto flex max-w-6xl flex-wrap items-start justify-center gap-3 sm:gap-4"
+                    : "mx-auto flex h-full w-max items-center gap-3 sm:gap-4"
+                }
+              >
                 {deck.map((card) => {
                   const hp = battle.playerCardHp[card.id] ?? card.hp ?? 6;
                   const until = battle.playerCooldowns[card.id] ?? 0;
                   const cooldownTurns = anyReady && until >= battle.currentRound ? until - battle.currentRound + 1 : 0;
                   return (
-                    <div key={card.id} className="aspect-[8/11] h-full max-h-[430px] min-h-[220px] shrink-0">
+                    <div
+                      key={card.id}
+                      className="aspect-[8/11] h-[325px] sm:h-[360px] lg:h-[385px] shrink-0"
+                    >
                       <GameCard
                         card={card}
                         selected={selectedCardId === card.id}
@@ -1803,7 +1939,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         </div>
 
         {/* Bottom Squad Tray + Start CTA (matches Lobby dock) */}
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 sm:px-6">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 pt-2.5 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-2.5">
           <div className="flex items-center gap-2">
             {Array.from({ length: setupMode.deckSize }, (_, idx) => {
               const card = pickedCards[idx];

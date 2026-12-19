@@ -19,6 +19,7 @@ import type {
 } from "../../api/client";
 import type { Performer, PerformerAttributes, UserProfile } from "../../types/game";
 import { GameCard } from "../GameCard";
+import { playRoundWinChime } from "../../utils/feedback";
 
 interface PvpBattleViewProps {
   ownedCards: Performer[];
@@ -237,6 +238,9 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     if (match.latestRoundResult.roundNumber > lastSeenRoundRef.current) {
       lastSeenRoundRef.current = match.latestRoundResult.roundNumber;
       setClashModal(match.latestRoundResult);
+      if (match.latestRoundResult.winner === "player") {
+        playRoundWinChime();
+      }
     }
   }, [match?.latestRoundResult]);
 
@@ -604,6 +608,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
             opponentScore: nextOScore,
             playerCardHp: nextPlayerHp,
             opponentCardHp: nextOppHp,
+            playerCooldowns: {
+              ...prev.playerCooldowns,
+              [playerCard.id]: prev.currentRound + 1,
+            },
             usedAttributes: [...prev.usedAttributes, attr],
             latestRoundResult: roundRes,
             turnDeadline: done
@@ -1018,21 +1026,27 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                       type="button"
                       disabled={Boolean(match.playerDoubleDownUsed)}
                       onClick={() => setDoubleDown((v) => !v)}
-                      className={`border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      className={`border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         doubleDown && !match.playerDoubleDownUsed
-                          ? "border-amber-400 bg-amber-400 text-slate-950"
-                          : "border-[var(--border-subtle)] bg-[var(--bg-app)] text-amber-300"
+                          ? "border-amber-400 bg-amber-400 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.45)]"
+                          : "border-amber-500/40 bg-[var(--bg-app)] text-amber-300 hover:border-amber-400"
                       }`}
                     >
                       {match.playerDoubleDownUsed
                         ? "Double Down Used"
                         : doubleDown
-                        ? "Double Down Armed (2× DMG)"
-                        : "Double Down (2× / +50%G)"}
+                        ? "BLUFF ARMED · 2× DMG & +50%G"
+                        : "Double Down Bluff (2× / +50%G)"}
                     </button>
                   </div>
                 )}
               </div>
+
+              {match.isMyTurn && doubleDown && !match.playerDoubleDownUsed && (
+                <div className="mt-2 border border-amber-400/50 bg-amber-500/10 px-3 py-1.5 text-[11px] font-bold text-amber-300">
+                  High-Stakes Bluff Armed: Winning this round deals 2× heart damage &amp; boosts Gold reward by +50%. Pick your card to lock it in!
+                </div>
+              )}
 
               {match.isMyTurn && match.turnPhase === "pick_lead" && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1080,21 +1094,37 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   finished || !match.isMyTurn || loading || dead || onCooldown;
                 return (
                   <div key={card.id} className="relative flex flex-col gap-1">
-                    <GameCard
-                      card={card}
-                      alwaysShowStats
-                      disabled={disabled}
-                      onClick={disabled ? undefined : () => handlePlayCard(card.id)}
-                      className={`!w-full !min-w-0 !max-w-full !h-auto !min-h-[13rem] aspect-[8/11] ${
-                        dead || onCooldown ? "opacity-40" : ""
-                      }`}
-                    />
+                    <div className="relative">
+                      <GameCard
+                        card={card}
+                        alwaysShowStats
+                        cooldownTurns={
+                          anyReady && onCooldown
+                            ? cdUntil - match.currentRound + 1
+                            : 0
+                        }
+                        disabled={disabled}
+                        onClick={disabled ? undefined : () => handlePlayCard(card.id)}
+                        className={`!w-full !min-w-0 !max-w-full !h-auto !min-h-[13rem] aspect-[8/11] ${
+                          dead || onCooldown ? "opacity-40" : ""
+                        }`}
+                      />
+                      {!dead && onCooldown && (
+                        <div className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-20 border border-amber-400/60 bg-black/85 py-1 text-center text-[10px] font-black uppercase tracking-wider text-amber-300">
+                          Recovering · {cdUntil - match.currentRound + 1} Rd
+                        </div>
+                      )}
+                    </div>
                     <div className="flex items-center justify-between px-1 text-[10px] font-bold">
                       <span className={dead ? "text-rose-500" : "text-emerald-400"}>
                         {dead ? "KO" : `${hp} HP`}
                       </span>
-                      {onCooldown && (
-                        <span className="text-amber-400">CD {cdUntil - match.currentRound + 1}</span>
+                      {onCooldown ? (
+                        <span className="text-amber-400 font-black">
+                          CD {cdUntil - match.currentRound + 1} Rd
+                        </span>
+                      ) : (
+                        !dead && <span className="text-[var(--text-muted)]">Ready</span>
                       )}
                     </div>
                   </div>

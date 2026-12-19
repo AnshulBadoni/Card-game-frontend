@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Archive,
+  ArrowUpRight,
+  BookOpen,
   Bot,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Crown,
-  Flame,
   Globe,
-  Layers,
-  Moon,
-  Package,
-  Skull,
-  Sun,
+  MoonStar,
+  PackageOpen,
+  ShieldAlert,
+  SunMedium,
+  Swords,
+  Target,
+  Users,
   X,
-  Zap,
 } from "lucide-react";
-import { api, PackItem } from "../api/client";
+import { api, DailyContractItem, PackItem } from "../api/client";
 import type {
   ActiveScreen,
   ClubEvent,
@@ -26,6 +29,37 @@ import type {
 } from "../types/game";
 import { DailyContractsPanel } from "./DailyContractsPanel";
 import { GameCard } from "./GameCard";
+import { ConfettiCelebration } from "./ConfettiCelebration";
+import { BENTO_SETTINGS_EVENT, loadBentoSettings } from "../utils/bentoSettings";
+
+function useCountUp(target: number, focusTick: number, durationMs = 650): number {
+  const [val, setVal] = useState(target);
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setVal(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setVal(Math.round(target * eased));
+      if (p < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [target, focusTick, durationMs]);
+  return val;
+}
+
+const BENTO_CUT =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_16px),calc(100%_-_16px)_100%,0_100%)]";
+const BTN_CUT =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_10px),calc(100%_-_10px)_100%,0_100%)]";
 
 export interface BentoDashboardScreenProps {
   cards: Performer[];
@@ -43,6 +77,8 @@ export interface BentoDashboardScreenProps {
   userEnergy?: number;
   userMaxEnergy?: number;
   winStreak?: number;
+  dailyStreak?: number;
+  lastDailyClaimDate?: string;
   onEnergyClick?: () => void;
   lobbyAvatarUrl?: string;
   seasonVillainUrl?: string;
@@ -68,6 +104,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   userEnergy = 100,
   userMaxEnergy = 100,
   winStreak = 0,
+  dailyStreak = 0,
+  lastDailyClaimDate,
   lobbyAvatarUrl,
   onUserUpdated,
   onNavigate,
@@ -79,7 +117,22 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
 }) => {
   const isLight = colorMode === "light";
   const [contractsOpen, setContractsOpen] = useState(false);
+  const [claimingDaily, setClaimingDaily] = useState(false);
+  const [justClaimedDaily, setJustClaimedDaily] = useState(false);
+  const [claimableList, setClaimableList] = useState<DailyContractItem[]>([]);
+  const [claimingTaskId, setClaimingTaskId] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
+  const [focusTick, setFocusTick] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient">(
+    () => loadBentoSettings().bgMode
+  );
+  const [bentoBlurPct, setBentoBlurPct] = useState<number>(
+    () => loadBentoSettings().blurPct
+  );
+  const [bentoHeroMode, setBentoHeroMode] = useState<"cards" | "full_image">(
+    () => loadBentoSettings().heroMode
+  );
   const [packs, setPacks] = useState<PackItem[]>([]);
   const [heldPacksCount, setHeldPacksCount] = useState(0);
   const [rankName, setRankName] = useState<string>("");
@@ -131,7 +184,40 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       if (aUnowned !== bUnowned) return bUnowned - aUnowned;
       return b.overall - a.overall;
     });
-    return sorted.slice(0, 8);
+    return sorted.slice(0, 16);
+  }, [cards, ownedSet]);
+
+  const dealCount = topDealCards.length;
+  const loopCards = useMemo(
+    () => (dealCount > 1 ? [...topDealCards, ...topDealCards, ...topDealCards] : topDealCards),
+    [dealCount, topDealCards]
+  );
+  const [virtualIndex, setVirtualIndex] = useState(0);
+  const [isAutoSliding, setIsAutoSliding] = useState(false);
+  const animScrollRafRef = useRef<number | null>(null);
+  const isAnimatingScrollRef = useRef(false);
+  const isInteractingRef = useRef(false);
+  const settleTimerRef = useRef<number | null>(null);
+
+  const closestSet = useMemo(() => {
+    if (cards.length === 0) return null;
+    const bySeries = new Map<string, { owned: number; total: number }>();
+    for (const c of cards) {
+      const key = c.series || "Other";
+      const cur = bySeries.get(key) ?? { owned: 0, total: 0 };
+      cur.total += 1;
+      if (ownedSet.has(c.id)) cur.owned += 1;
+      bySeries.set(key, cur);
+    }
+    let best: { name: string; owned: number; total: number; ratio: number } | null = null;
+    for (const [name, stat] of bySeries.entries()) {
+      if (stat.owned >= stat.total || stat.total < 2) continue;
+      const ratio = stat.owned / stat.total;
+      if (!best || ratio > best.ratio) {
+        best = { name, ...stat, ratio };
+      }
+    }
+    return best;
   }, [cards, ownedSet]);
 
   useEffect(() => {
@@ -146,7 +232,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       if (contractsRes) {
         const a = contractsRes.assignment;
         const list = a.contracts ?? [];
-        const claimable = list.filter((c) => c.completed && !c.claimed).length;
+        const readyList = list.filter((c) => c.completed && !c.claimed);
+        setClaimableList(readyList);
+        const claimable = readyList.length;
         const done = list.filter((c) => c.completed).length;
         const diffMs = Math.max(
           0,
@@ -182,33 +270,169 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     };
   }, [contractsOpen]);
 
+  const recenterLoop = useCallback(
+    (vIdx: number) => {
+      if (dealCount <= 1) return;
+      const container = sliderRef.current;
+      if (!container) return;
+      if (vIdx >= dealCount && vIdx < dealCount * 2) return;
+      const wrapped = ((vIdx % dealCount) + dealCount) % dealCount;
+      const targetVIdx = dealCount + wrapped;
+      const currentEl = cardRefs.current[vIdx];
+      const targetEl = cardRefs.current[targetVIdx];
+      if (currentEl && targetEl) {
+        container.scrollLeft += targetEl.offsetLeft - currentEl.offsetLeft;
+      } else if (targetEl) {
+        container.scrollLeft = Math.max(
+          0,
+          targetEl.offsetLeft - (container.clientWidth - targetEl.offsetWidth) / 2
+        );
+      }
+      setVirtualIndex(targetVIdx);
+    },
+    [dealCount]
+  );
+
+  // Initialize carousel at the middle copy so both left & right are circular
+  useEffect(() => {
+    if (dealCount <= 1 || bentoHeroMode !== "cards") return;
+    const raf = window.requestAnimationFrame(() => {
+      const container = sliderRef.current;
+      const midIdx = dealCount;
+      const el = cardRefs.current[midIdx];
+      if (container && el) {
+        container.scrollLeft = Math.max(
+          0,
+          el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2
+        );
+        setVirtualIndex(midIdx);
+        setActiveIndex(0);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [bentoHeroMode, dealCount]);
+
   const handleSliderScroll = () => {
     const container = sliderRef.current;
-    if (!container) return;
+    if (!container || loopCards.length === 0) return;
     const centerX = container.scrollLeft + container.clientWidth / 2;
     let bestIdx = 0;
     let bestDist = Infinity;
-    cardRefs.current.forEach((el, idx) => {
-      if (!el) return;
+    for (let idx = 0; idx < loopCards.length; idx++) {
+      const el = cardRefs.current[idx];
+      if (!el) continue;
       const elCenter = el.offsetLeft + el.offsetWidth / 2;
       const dist = Math.abs(elCenter - centerX);
       if (dist < bestDist) {
         bestDist = dist;
         bestIdx = idx;
       }
-    });
-    if (bestIdx !== activeIndex) setActiveIndex(bestIdx);
+    }
+    const logicalIdx = dealCount > 0 ? bestIdx % dealCount : 0;
+    if (bestIdx !== virtualIndex) setVirtualIndex(bestIdx);
+    if (logicalIdx !== activeIndex) setActiveIndex(logicalIdx);
+
+    if (!isAnimatingScrollRef.current && dealCount > 1) {
+      if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(() => {
+        if (dragStateRef.current.active || isAnimatingScrollRef.current) return;
+        const bestEl = cardRefs.current[bestIdx];
+        const diff = bestEl
+          ? Math.abs(bestEl.offsetLeft + bestEl.offsetWidth / 2 - (container.scrollLeft + container.clientWidth / 2))
+          : 0;
+        if (diff > 6) {
+          scrollToVirtual(bestIdx);
+        } else {
+          recenterLoop(bestIdx);
+        }
+      }, 130);
+    }
   };
 
-  const scrollToCard = (idx: number) => {
-    const clamped = Math.max(0, Math.min(topDealCards.length - 1, idx));
-    setActiveIndex(clamped);
-    cardRefs.current[clamped]?.scrollIntoView({
-      behavior: "smooth",
-      inline: "center",
-      block: "nearest",
-    });
-  };
+  const scrollToVirtual = useCallback(
+    (targetVIdx: number) => {
+      if (loopCards.length === 0) return;
+      const clampedV = Math.max(0, Math.min(loopCards.length - 1, targetVIdx));
+      const logicalIdx = dealCount > 0 ? clampedV % dealCount : 0;
+      setVirtualIndex(clampedV);
+      setActiveIndex(logicalIdx);
+
+      const container = sliderRef.current;
+      const el = cardRefs.current[clampedV];
+      if (!container || !el) return;
+
+      const targetLeft = Math.max(
+        0,
+        el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2
+      );
+      if (animScrollRafRef.current !== null) {
+        window.cancelAnimationFrame(animScrollRafRef.current);
+        animScrollRafRef.current = null;
+      }
+
+      const startLeft = container.scrollLeft;
+      const delta = targetLeft - startLeft;
+      if (Math.abs(delta) < 1) {
+        recenterLoop(clampedV);
+        return;
+      }
+
+      isAnimatingScrollRef.current = true;
+      setIsAutoSliding(true);
+      const duration = 520;
+      const startTime = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        container.scrollLeft = startLeft + delta * eased;
+        if (t < 1) {
+          animScrollRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          animScrollRafRef.current = null;
+          isAnimatingScrollRef.current = false;
+          setIsAutoSliding(false);
+          recenterLoop(clampedV);
+        }
+      };
+      animScrollRafRef.current = window.requestAnimationFrame(step);
+    },
+    [dealCount, loopCards.length, recenterLoop]
+  );
+
+  const scrollToCard = useCallback(
+    (idx: number) => {
+      if (dealCount <= 0) return;
+      const wrapped = ((idx % dealCount) + dealCount) % dealCount;
+      if (dealCount === 1) {
+        scrollToVirtual(0);
+        return;
+      }
+      // Pick closest virtual copy relative to current virtualIndex
+      const base = Math.floor(virtualIndex / dealCount) * dealCount;
+      const candidates = [base + wrapped, base - dealCount + wrapped, base + dealCount + wrapped].filter(
+        (c) => c >= 0 && c < loopCards.length
+      );
+      const best = candidates.reduce((a, b) =>
+        Math.abs(b - virtualIndex) < Math.abs(a - virtualIndex) ? b : a
+      );
+      scrollToVirtual(best);
+    },
+    [dealCount, loopCards.length, scrollToVirtual, virtualIndex]
+  );
+
+  // Auto-advance top deals carousel forward automatically in a circular loop
+  useEffect(() => {
+    if (dealCount <= 1 || contractsOpen) return;
+    const timer = window.setInterval(() => {
+      if (dragStateRef.current.active || isInteractingRef.current || document.hidden) return;
+      if (bentoHeroMode === "full_image") {
+        setActiveIndex((prev) => (prev + 1) % dealCount);
+      } else {
+        scrollToVirtual(virtualIndex + 1);
+      }
+    }, 3800);
+    return () => window.clearInterval(timer);
+  }, [bentoHeroMode, contractsOpen, dealCount, scrollToVirtual, virtualIndex]);
 
   const handleMainScroll = useCallback(() => {
     if (
@@ -221,29 +445,82 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     scrollRafRef.current = window.requestAnimationFrame(() => {
       scrollRafRef.current = null;
       const container = mainRef.current;
-      if (!container) return;
-      const topEdge = container.getBoundingClientRect().top + 8;
-      scrollAnimRefs.current.forEach((el) => {
-        if (!el) return;
-        const rect = el.getBoundingClientRect();
-        const pastTop = topEdge - rect.top;
-        if (pastTop <= 0) {
-          el.style.transform = "translate3d(0, 0, 0) scale(1)";
-          el.style.opacity = "1";
-          return;
-        }
-        const progress = Math.min(1, pastTop / Math.max(120, rect.height));
-        const scale = 1 - progress * 0.06;
-        const translateY = -(progress * 10);
-        const opacity = Math.max(0.25, 1 - progress * 0.75);
-        el.style.transform = `translate3d(0, ${translateY.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
-        el.style.opacity = opacity.toFixed(3);
-      });
+      const bgEl = scrollAnimRefs.current[0];
+      if (!container || !bgEl) return;
+      // Uber-like background shrink & fade as sheet scrolls over the top cards
+      const progress = Math.min(1, Math.max(0, container.scrollTop / 280));
+      const scale = 1 - progress * 0.06;
+      const opacity = 1 - progress * 0.45;
+      bgEl.style.transform = `scale(${scale.toFixed(3)})`;
+      bgEl.style.opacity = opacity.toFixed(3);
     });
   }, []);
 
+  const handleClaimTask = async (task: DailyContractItem) => {
+    if (claimingTaskId) return;
+    setClaimingTaskId(task.id);
+    try {
+      const res = await api.dailyContracts.claimContract(task.id);
+      const list = res.assignment.contracts ?? [];
+      setClaimableList(list.filter((c) => c.completed && !c.claimed));
+      setCelebrate(true);
+      onUserUpdated?.(
+        res.user,
+        `Claimed ${task.title}: +${res.reward.gold}G${
+          res.reward.exp ? `, +${res.reward.exp} EXP` : ""
+        }`
+      );
+    } catch {
+      // Ignore if already claimed
+    } finally {
+      setClaimingTaskId(null);
+    }
+  };
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const dailyClaimed = justClaimedDaily || lastDailyClaimDate === todayIso;
+
+  const handleClaimDaily = async () => {
+    if (claimingDaily || dailyClaimed) return;
+    setClaimingDaily(true);
+    try {
+      const res = await api.users.claimDaily();
+      setJustClaimedDaily(true);
+      setCelebrate(true);
+      onUserUpdated?.(
+        res.user,
+        `Daily Reward Claimed: +${res.rewardCoins}G${
+          res.rewardShards ? `, +${res.rewardShards} Shards` : ""
+        }`
+      );
+    } catch {
+      // Silently ignore if already claimed today
+      setJustClaimedDaily(true);
+    } finally {
+      setClaimingDaily(false);
+    }
+  };
+
   useEffect(() => {
+    const bump = () => setFocusTick((t) => t + 1);
+    const onVis = () => {
+      if (document.visibilityState === "visible") bump();
+    };
+    const syncBentoSettings = () => {
+      const next = loadBentoSettings();
+      setBentoBgMode(next.bgMode);
+      setBentoBlurPct(next.blurPct);
+      setBentoHeroMode(next.heroMode);
+    };
+    window.addEventListener("focus", bump);
+    window.addEventListener(BENTO_SETTINGS_EVENT, syncBentoSettings);
+    window.addEventListener("storage", syncBentoSettings);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
+      window.removeEventListener("focus", bump);
+      window.removeEventListener(BENTO_SETTINGS_EVENT, syncBentoSettings);
+      window.removeEventListener("storage", syncBentoSettings);
+      document.removeEventListener("visibilitychange", onVis);
       if (scrollRafRef.current !== null) {
         window.cancelAnimationFrame(scrollRafRef.current);
       }
@@ -262,14 +539,21 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   );
   const featuredEvent = events[0] ?? null;
 
+  const animVaultRating = useCountUp(vaultRating, focusTick);
+  const animOwnedCount = useCountUp(ownedCards.length, focusTick);
+  const animLevel = useCountUp(level, focusTick);
+  const animXp = useCountUp(clampedXp, focusTick);
+  const animPity = useCountUp(packPityCounter, focusTick);
+  const animDoneContracts = useCountUp(doneContracts, focusTick);
+
   return (
     <main
       ref={mainRef}
       onScroll={handleMainScroll}
       className={`min-h-0 flex-1 overflow-y-auto touch-pan-y pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8 font-['Space_Grotesk','Plus_Jakarta_Sans',sans-serif] transition-colors duration-200 ${
         isLight
-          ? "bg-[#F6F8FC] text-[#181B20]"
-          : "bg-[#0F1116] text-[#E4E6ED]"
+          ? "bg-[#F4F5F7] text-[#181B20]"
+          : "bg-[#000000] text-[#E4E6ED]"
       }`}
     >
       <style>{`
@@ -277,654 +561,1087 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
           to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
         }
+        @keyframes bentoGradientMove {
+          0% { background-position: 0% 0%; }
+          25% { background-position: 100% 25%; }
+          50% { background-position: 85% 100%; }
+          75% { background-position: 15% 80%; }
+          100% { background-position: 0% 0%; }
+        }
+        @keyframes cardFocusPop {
+          0% { transform: scale(0.94); }
+          60% { transform: scale(1.025); }
+          100% { transform: scale(1); }
+        }
         .bento-enter {
           animation: bentoFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
+        .card-focus-pop {
+          animation: cardFocusPop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .bento-gradient-move {
+          background-size: 280% 280% !important;
+          animation: bentoGradientMove 9s ease-in-out infinite;
+        }
         @media (prefers-reduced-motion: reduce) {
-          .bento-enter { animation: none !important; }
+          .bento-enter, .bento-gradient-move, .card-focus-pop { animation: none !important; }
         }
       `}</style>
-      <div className="mx-auto w-full max-w-md px-3.5 pt-3 pb-3 sm:max-w-2xl lg:max-w-[1360px] lg:px-6 lg:pt-4 lg:pb-6">
-        {/* ── 1. FEATURED COLLECTIBLE CARD CAROUSEL: TODAY'S TOP DEALS ── */}
+      <div className="mx-auto w-full max-w-md sm:max-w-2xl lg:max-w-[1360px]">
+        {/* ── 1. STACKED CARD DECK STICKY BACKGROUND WITH BOTTOM-BLACK 2D GEMINI MOVING GRADIENT ── */}
         <section
           ref={(el) => {
             scrollAnimRefs.current[0] = el;
           }}
-          className="mb-3 lg:mb-6 transition-[transform,opacity] duration-150 ease-out will-change-transform"
+          style={{
+            backgroundColor: isLight ? "#E2E8F0" : "#000000",
+          }}
+          className="sticky top-0 z-0 h-[568px] w-full overflow-hidden transition-[transform,opacity] duration-100 ease-out will-change-transform origin-top sm:h-[600px]"
         >
-          <div className="mb-2 lg:mb-3 flex items-center justify-between gap-2">
-            <div>
+          {/* Top stage backdrop: Full Image mode, Blurred Card mode, or Moving Gradient mode */}
+          {bentoHeroMode === "full_image" && topDealCards[activeIndex]?.portraitUrl ? (
+            <>
+              <img
+                key={`hero-${topDealCards[activeIndex].id}`}
+                src={topDealCards[activeIndex].portraitUrl}
+                alt={topDealCards[activeIndex].name}
+                referrerPolicy="no-referrer"
+                onClick={() => onNavigate("shop")}
+                className="absolute inset-0 h-full w-full object-cover object-top transition-all duration-500 cursor-pointer"
+              />
               <div
-                className={`text-[10px] font-bold uppercase tracking-[0.14em] ${
-                  isLight ? "text-[#44474F]" : "text-[#C4C6D0]"
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${
+                  isLight
+                    ? "from-[#F4F5F7]/85 via-transparent to-transparent"
+                    : "from-black/75 via-black/15 to-transparent"
                 }`}
-              >
-                Collectible Showcase
+              />
+              <div className="pointer-events-none absolute bottom-16 left-5 right-5 z-20 flex items-end justify-between gap-3">
+                <div>
+                  <span
+                    style={{ color: isLight ? "#9A4500" : "#F3C552" }}
+                    className="text-[10px] font-black uppercase tracking-[0.2em]"
+                  >
+                    {topDealCards[activeIndex].rarity} · {topDealCards[activeIndex].overall} OVR
+                  </span>
+                  <h2
+                    style={{ color: isLight ? "#181B20" : "#FFFFFF" }}
+                    className="font-display text-2xl font-black italic uppercase leading-tight"
+                  >
+                    {topDealCards[activeIndex].name}
+                  </h2>
+                </div>
+                {topDealCards.length > 1 && (
+                  <div className="pointer-events-auto flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveIndex((i) => (i - 1 + dealCount) % dealCount)}
+                      aria-label="Previous featured card"
+                      style={{ backgroundColor: "rgba(0,0,0,0.68)", color: "#FFFFFF" }}
+                      className="grid h-8 w-8 place-items-center rounded-full backdrop-blur-md cursor-pointer"
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveIndex((i) => (i + 1) % dealCount)}
+                      aria-label="Next featured card"
+                      style={{ backgroundColor: "rgba(0,0,0,0.68)", color: "#FFFFFF" }}
+                      className="grid h-8 w-8 place-items-center rounded-full backdrop-blur-md cursor-pointer"
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                )}
               </div>
-              <h1
-                className={`mt-0.5 font-display text-lg font-black uppercase italic tracking-tight ${
-                  isLight ? "text-[#191C20]" : "text-[#E2E2E9]"
-                }`}
-              >
-                Today's Top Deals
-              </h1>
+            </>
+          ) : bentoBgMode === "blur" && topDealCards[activeIndex]?.portraitUrl ? (
+            <>
+              <img
+                key={topDealCards[activeIndex].id}
+                src={topDealCards[activeIndex].portraitUrl}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                style={{
+                  filter: `blur(${((bentoBlurPct / 100) * 18).toFixed(1)}px) saturate(1.25)`,
+                }}
+                className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover object-center transition-all duration-500"
+              />
+              <div
+                aria-hidden="true"
+                style={{
+                  backgroundColor: isLight
+                    ? "rgba(244,245,247,0.32)"
+                    : "rgba(0,0,0,0.42)",
+                }}
+                className="pointer-events-none absolute inset-0"
+              />
+            </>
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{
+                backgroundImage: isLight
+                  ? "linear-gradient(125deg, #60A5FA 0%, #818CF8 30%, #A78BFA 62%, #22D3EE 90%, #60A5FA 100%)"
+                  : "linear-gradient(125deg, #1D4ED8 0%, #4F46E5 30%, #6D28D9 62%, #0891B2 90%, #1D4ED8 100%)",
+                opacity: isLight ? 0.55 : 0.72,
+              }}
+              className="bento-gradient-move pointer-events-none absolute inset-0"
+            />
+          )}
+          {/* Static bottom anchor fade (AMOLED black at bottom in dark, sheet tone in light) */}
+          <div
+            aria-hidden="true"
+            style={{
+              background: isLight
+                ? "linear-gradient(to top, #F4F5F7 0%, #F4F5F7 18%, rgba(244,245,247,0) 62%)"
+                : "linear-gradient(to top, #000000 0%, #000000 22%, rgba(0,0,0,0) 65%)",
+            }}
+            className="pointer-events-none absolute inset-0"
+          />
+          {bentoHeroMode === "full_image" ? null : topDealCards.length === 0 ? (
+            <div className="grid h-full w-full place-items-center text-xs text-zinc-400">
+              No collectible offers available.
             </div>
+          ) : (
+            <div
+              ref={sliderRef}
+              onScroll={handleSliderScroll}
+              onMouseDown={(e) => {
+                const el = sliderRef.current;
+                if (!el) return;
+                dragStateRef.current = {
+                  active: true,
+                  startX: e.pageX - el.offsetLeft,
+                  scrollLeft: el.scrollLeft,
+                };
+              }}
+              onMouseMove={(e) => {
+                const el = sliderRef.current;
+                if (!dragStateRef.current.active || !el) return;
+                e.preventDefault();
+                const x = e.pageX - el.offsetLeft;
+                el.scrollLeft =
+                  dragStateRef.current.scrollLeft -
+                  (x - dragStateRef.current.startX);
+              }}
+              onMouseUp={() => {
+                dragStateRef.current.active = false;
+              }}
+              onMouseLeave={() => {
+                dragStateRef.current.active = false;
+                isInteractingRef.current = false;
+              }}
+              onPointerEnter={() => {
+                isInteractingRef.current = true;
+              }}
+              onPointerLeave={() => {
+                isInteractingRef.current = false;
+              }}
+              onTouchStart={() => {
+                isInteractingRef.current = true;
+              }}
+              onTouchEnd={() => {
+                isInteractingRef.current = false;
+              }}
+              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-14 pt-2 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+                isAutoSliding ? "snap-none" : "snap-x snap-proximity"
+              }`}
+            >
+              {loopCards.map((card, vIdx) => {
+                const dist = Math.abs(vIdx - virtualIndex);
+                const stackCls =
+                  dist === 0
+                    ? "z-20 scale-100 opacity-100 translate-y-0 card-focus-pop"
+                    : dist === 1
+                    ? "z-10 scale-[0.86] opacity-80 translate-y-3 -mx-3 sm:-mx-4"
+                    : "z-0 scale-[0.76] opacity-45 translate-y-5 -mx-4 sm:-mx-5";
+                return (
+                  <div
+                    key={`${card.id}-${vIdx}`}
+                    ref={(el) => {
+                      cardRefs.current[vIdx] = el;
+                    }}
+                    className={`relative shrink-0 snap-center transition-all duration-300 ease-out ${stackCls}`}
+                  >
+                    <div className="h-[468px] w-[298px] sm:h-[500px] sm:w-[322px] select-none">
+                      <GameCard
+                        card={card}
+                        onClick={() => {
+                          if (vIdx === virtualIndex) {
+                            onNavigate("shop");
+                          } else {
+                            scrollToVirtual(vIdx);
+                          }
+                        }}
+                        className="!h-full !w-full !min-h-0 !max-h-none !min-w-0 !max-w-full shadow-[0_18px_40px_rgba(0,0,0,0.5)]"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-            <div className="flex items-center gap-2">
+          {/* Minimal floating top-right HUD */}
+          <div className="pointer-events-none absolute right-4 top-3 z-20 flex items-center justify-end sm:right-6">
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {topDealCards.length > 1 && (
+                <div className="hidden sm:flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      bentoHeroMode === "full_image"
+                        ? setActiveIndex((i) => (i - 1 + dealCount) % dealCount)
+                        : scrollToVirtual(virtualIndex - 1)
+                    }
+                    aria-label="Previous card"
+                    style={{ backgroundColor: "rgba(0,0,0,0.68)", color: "#FFFFFF" }}
+                    className="grid h-8 w-8 place-items-center rounded-full backdrop-blur-md cursor-pointer"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      bentoHeroMode === "full_image"
+                        ? setActiveIndex((i) => (i + 1) % dealCount)
+                        : scrollToVirtual(virtualIndex + 1)
+                    }
+                    aria-label="Next card"
+                    style={{ backgroundColor: "rgba(0,0,0,0.68)", color: "#FFFFFF" }}
+                    className="grid h-8 w-8 place-items-center rounded-full backdrop-blur-md cursor-pointer"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              )}
               {onToggleColorMode && (
                 <button
                   type="button"
                   onClick={onToggleColorMode}
                   aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
-                  className={`grid h-8 w-8 place-items-center rounded-lg cursor-pointer transition-colors ${
-                    isLight
-                      ? "bg-[#ECEEF4] text-[#191C20] hover:bg-[#E1E3EC]"
-                      : "bg-[#282A2F] text-[#E2E2E9] hover:bg-[#33353B]"
-                  }`}
+                  style={{ backgroundColor: "rgba(0,0,0,0.68)", color: "#FFFFFF" }}
+                  className="grid h-8 w-8 place-items-center rounded-full backdrop-blur-md cursor-pointer"
                 >
-                  {isLight ? <Moon size={15} /> : <Sun size={15} className="text-[#FFDF9E]" />}
+                  {isLight ? <MoonStar size={14} style={{ color: "#FFFFFF" }} /> : <SunMedium size={14} style={{ color: "#F3C552" }} />}
                 </button>
               )}
-              <div className="hidden sm:flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => scrollToCard(activeIndex - 1)}
-                  disabled={activeIndex <= 0}
-                  aria-label="Previous card"
-                  className={`grid h-8 w-8 place-items-center rounded-xl disabled:opacity-35 cursor-pointer transition-transform active:scale-95 ${
-                    isLight
-                      ? "bg-[#E8ECF4] text-[#181B20]"
-                      : "bg-[#252830] text-[#E4E6ED]"
-                  }`}
-                >
-                  <ChevronLeft size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToCard(activeIndex + 1)}
-                  disabled={activeIndex >= topDealCards.length - 1}
-                  aria-label="Next card"
-                  className={`grid h-8 w-8 place-items-center rounded-xl disabled:opacity-35 cursor-pointer transition-transform active:scale-95 ${
-                    isLight
-                      ? "bg-[#E8ECF4] text-[#181B20]"
-                      : "bg-[#252830] text-[#E4E6ED]"
-                  }`}
-                >
-                  <ChevronRight size={15} />
-                </button>
-              </div>
             </div>
           </div>
 
-          {topDealCards.length === 0 ? (
-            <div
-              className={`rounded-xl p-6 text-center text-xs ${
-                isLight
-                  ? "bg-[#ECEEF4] text-[#44474F]"
-                  : "bg-[#1D2024] text-[#C4C6D0]"
-              }`}
-            >
-              No collectible offers available.
-            </div>
-          ) : (
-            <>
-              <div
-                ref={sliderRef}
-                onScroll={handleSliderScroll}
-                onMouseDown={(e) => {
-                  const el = sliderRef.current;
-                  if (!el) return;
-                  dragStateRef.current = {
-                    active: true,
-                    startX: e.pageX - el.offsetLeft,
-                    scrollLeft: el.scrollLeft,
-                  };
-                }}
-                onMouseMove={(e) => {
-                  const el = sliderRef.current;
-                  if (!dragStateRef.current.active || !el) return;
-                  e.preventDefault();
-                  const x = e.pageX - el.offsetLeft;
-                  el.scrollLeft =
-                    dragStateRef.current.scrollLeft -
-                    (x - dragStateRef.current.startX);
-                }}
-                onMouseUp={() => {
-                  dragStateRef.current.active = false;
-                }}
-                onMouseLeave={() => {
-                  dragStateRef.current.active = false;
-                }}
-                className="keep-card-dark -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 cursor-grab active:cursor-grabbing lg:mx-0 lg:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          {/* Focused card quick-status pill + Pagination dots */}
+          {bentoHeroMode === "cards" && topDealCards[activeIndex] && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-[66px] z-20 flex justify-center px-4">
+              <span
+                style={{ backgroundColor: "rgba(0,0,0,0.72)", color: "#FFFFFF" }}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md"
               >
-                {topDealCards.map((card, idx) => {
-                  const isOwned = ownedSet.has(card.id);
-                  return (
-                    <div
-                      key={card.id}
-                      ref={(el) => {
-                        cardRefs.current[idx] = el;
-                      }}
-                      style={{ animationDelay: `${Math.min(idx, 5) * 45}ms` }}
-                      className="bento-enter flex w-[64vw] max-w-[240px] shrink-0 snap-center flex-col gap-2 lg:w-[270px] transition-transform duration-200 hover:-translate-y-0.5"
-                    >
-                      <div className="h-[395px] w-full sm:h-[420px] lg:h-[460px]">
-                        <GameCard
-                          card={card}
-                          onClick={() => onNavigate("shop")}
-                          className="!h-full !w-full !min-h-0 !max-h-none !min-w-0 !max-w-full"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate("shop")}
-                        className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs cursor-pointer transition-all active:scale-[0.98] ${
-                          isLight
-                            ? "bg-[#E8ECF4] hover:bg-[#DCE2EE]"
-                            : "bg-[#1C1F26] hover:bg-[#252933]"
-                        }`}
-                      >
-                        <span
-                          className={`font-bold tabular-nums ${
-                            isLight ? "text-[#614000]" : "text-[#FFDF9E]"
-                          }`}
-                        >
-                          {card.price.toLocaleString()} G
-                        </span>
-                        <span
-                          style={
-                            !isOwned && isLight
-                              ? { backgroundColor: "#0B5723", color: "#FFFFFF" }
-                              : undefined
-                          }
-                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            isOwned
-                              ? isLight
-                                ? "bg-[#DDE1EA] text-[#44474F]"
-                                : "bg-[#282A2F] text-[#C4C6D0]"
-                              : isLight
-                              ? ""
-                              : "bg-[#A7F394] text-[#0D2000]"
-                          }`}
-                        >
-                          {isOwned ? "Owned" : "Acquire"}
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                {ownedSet.has(topDealCards[activeIndex].id) ? (
+                  <>
+                    <span className="text-emerald-400">Owned</span>
+                    <span>· Lv.{topDealCards[activeIndex].cardLevel ?? 1}</span>
+                    <span className="text-zinc-400">· Hold 3D</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[#F3C552]">
+                      {topDealCards[activeIndex].price.toLocaleString()}G
+                    </span>
+                    <span>· Tap Buy</span>
+                    <span className="text-zinc-400">· Hold 3D</span>
+                  </>
+                )}
+              </span>
+            </div>
+          )}
 
-              <div className="mt-1.5 lg:mt-2 flex items-center justify-center gap-1.5">
-                {topDealCards.map((c, idx) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-label={`Slide ${idx + 1}`}
-                    onClick={() => scrollToCard(idx)}
-                    style={
-                      idx === activeIndex && isLight
-                        ? { backgroundColor: "#146C2E" }
-                        : undefined
-                    }
-                    className={`h-1.5 rounded-sm transition-all cursor-pointer ${
-                      idx === activeIndex
-                        ? isLight
-                          ? "w-5"
-                          : "w-5 bg-[#A7F394]"
-                        : isLight
-                        ? "w-1.5 bg-[#C4C6D0]"
-                        : "w-1.5 bg-[#44474F]"
-                    }`}
-                  />
-                ))}
-              </div>
-            </>
+          {/* Pagination dots */}
+          {topDealCards.length > 1 && (
+            <div className="pointer-events-auto absolute inset-x-0 bottom-12 z-20 flex items-center justify-center gap-1.5">
+              {topDealCards.map((c, idx) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-label={`Slide ${idx + 1}`}
+                  onClick={() => scrollToCard(idx)}
+                  className={`h-1 rounded-full transition-all cursor-pointer ${
+                    idx === activeIndex
+                      ? "w-5 bg-[#F3C552]"
+                      : isLight
+                      ? "w-1.5 bg-black/25"
+                      : "w-1.5 bg-white/35"
+                  }`}
+                />
+              ))}
+            </div>
           )}
         </section>
 
-        {/* ── 2. DUEL ARENA + MATERIAL 3 BENTO GRID ── */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
-          {/* DUEL ARENA — Primary Gameplay Card with Blended PNG Avatar */}
-          <section
-            ref={(el) => {
-              scrollAnimRefs.current[1] = el;
-            }}
-            style={{
-              animationDelay: "70ms",
-              backgroundColor: isLight ? "#DFF3E6" : "#11281E",
-              color: isLight ? "#0B2918" : "#EAF5EE",
-            }}
-            className="bento-enter relative col-span-2 flex min-h-[168px] items-center justify-between gap-3 overflow-hidden rounded-2xl p-4 lg:col-span-8 lg:min-h-[192px] lg:gap-5 lg:p-6 transition-[transform,opacity,background-color] duration-200 ease-out will-change-transform"
-          >
-            {lobbyAvatarUrl && (
-              <img
-                src={lobbyAvatarUrl}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                className="pointer-events-none absolute bottom-0 right-1 h-[94%] w-auto select-none object-contain object-bottom opacity-90 sm:right-3"
-              />
-            )}
+        {/* ── 2. SLIDING BENTO SHEET (HARD CHAMFERED TOP MATCHING BENTO CARDS) ── */}
+        <div
+          style={{
+            backgroundColor: isLight ? "#F4F5F7" : "#000000",
+            color: isLight ? "#141619" : "#F3F4F6",
+          }}
+          className="relative z-10 -mt-9 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-3 pb-6 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] lg:px-6 lg:pt-4 lg:pb-6"
+        >
+          {/* Sheet handle */}
+          <div className="mb-3 flex justify-center lg:hidden" aria-hidden="true">
+            <span
+              style={{
+                backgroundColor: isLight ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.22)",
+              }}
+              className="h-1 w-10 rounded-full"
+            />
+          </div>
 
-            <div className="relative z-10 flex min-w-0 max-w-[74%] flex-1 flex-col justify-between gap-3 sm:max-w-[76%]">
-              <div className="min-w-0">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
+            {/* COMPLETED TASKS READY TO CLAIM (ABOVE DAILY LOGIN) */}
+            {claimableList.map((task) => (
+              <button
+                key={task.id}
+                type="button"
+                disabled={claimingTaskId === task.id}
+                onClick={() => void handleClaimTask(task)}
+                style={{
+                  backgroundColor: isLight ? "#DCFCE7" : "#0B2414",
+                  color: isLight ? "#052E16" : "#DCFCE7",
+                  border: isLight ? "1px solid #86EFAC" : "1px solid rgba(74,222,128,0.35)",
+                }}
+                className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-4 text-left lg:col-span-12 cursor-pointer transition-transform duration-150 hover:brightness-105 active:scale-[0.99] ${BENTO_CUT}`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
+                  >
+                    <Check size={18} strokeWidth={3} />
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      style={{ color: isLight ? "#15803D" : "#4ADE80" }}
+                      className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    >
+                      Task Completed · Ready to Claim
+                    </div>
+                    <div className="mt-0.5 truncate text-sm font-black sm:text-base">
+                      {task.title} (+{task.reward.gold}G{task.reward.exp ? ` · +${task.reward.exp} EXP` : ""})
+                    </div>
+                  </div>
+                </div>
+                <span
+                  style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
+                  className={`inline-flex h-9 shrink-0 items-center gap-1 px-3.5 text-[11px] font-black uppercase tracking-wider ${BTN_CUT}`}
+                >
+                  {claimingTaskId === task.id ? "Claiming…" : "Claim"}
+                </span>
+              </button>
+            ))}
+            {/* DAILY LOGIN REWARD — Material 3 Warm Gold Gradient Container */}
+            <button
+              type="button"
+              disabled={claimingDaily || dailyClaimed}
+              onClick={() => void handleClaimDaily()}
+              style={{
+                animationDelay: "40ms",
+                background: dailyClaimed
+                  ? isLight
+                    ? "linear-gradient(135deg, #ECE6D8 0%, #DDD5C2 100%)"
+                    : "linear-gradient(135deg, #26221B 0%, #1B1812 100%)"
+                  : isLight
+                  ? "linear-gradient(135deg, #FFDEA6 0%, #F6C86E 100%)"
+                  : "linear-gradient(135deg, #4D3800 0%, #6E5000 100%)",
+                color: dailyClaimed
+                  ? isLight
+                    ? "#4A453B"
+                    : "#D6CBB8"
+                  : isLight
+                  ? "#261900"
+                  : "#FFDF9E",
+              }}
+              className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-4 text-left lg:col-span-12 transition-transform duration-150 ${BENTO_CUT} ${
+                dailyClaimed
+                  ? "cursor-default"
+                  : "cursor-pointer hover:brightness-[1.03] active:scale-[0.99]"
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  style={{
+                    backgroundColor: dailyClaimed
+                      ? isLight
+                        ? "rgba(0,0,0,0.08)"
+                        : "rgba(255,255,255,0.08)"
+                      : isLight
+                      ? "#614000"
+                      : "#FFDF9E",
+                    color: dailyClaimed
+                      ? "inherit"
+                      : isLight
+                      ? "#FFFFFF"
+                      : "#261900",
+                  }}
+                  className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl overflow-hidden"
+                >
+                  <img
+                    src="/assets/icons/gold.png"
+                    alt=""
+                    className="h-7 w-7 object-contain"
+                  />
+                  {!dailyClaimed && (
+                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#B3261E] ring-2 ring-[#FFDF9E] animate-pulse" />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] opacity-85">
+                    <span>
+                      Daily Login · Day {dailyClaimed ? Math.max(1, dailyStreak) : dailyStreak + 1}
+                    </span>
+                    {!dailyClaimed && (
+                      <span
+                        style={{
+                          backgroundColor: isLight ? "#614000" : "#FFDF9E",
+                          color: isLight ? "#FFFFFF" : "#261900",
+                        }}
+                        className="rounded px-1.5 py-0.5 text-[9px] font-black"
+                      >
+                        Ready
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 truncate text-base font-black">
+                    {claimingDaily
+                      ? "Claiming Reward…"
+                      : dailyClaimed
+                      ? "Today's Reward Claimed"
+                      : "Claim Today's Gold & Shards"}
+                  </div>
+                </div>
+              </div>
+              <span
+                style={{
+                  backgroundColor: dailyClaimed
+                    ? isLight
+                      ? "rgba(0,0,0,0.08)"
+                      : "rgba(255,255,255,0.08)"
+                    : isLight
+                    ? "#614000"
+                    : "#FFDF9E",
+                  color: dailyClaimed
+                    ? "inherit"
+                    : isLight
+                    ? "#FFFFFF"
+                    : "#261900",
+                }}
+                className={`inline-flex h-9 shrink-0 items-center gap-1 px-3.5 text-[11px] font-black uppercase tracking-wider ${BTN_CUT}`}
+              >
+                {dailyClaimed ? (
+                  <>
+                    <Check size={14} strokeWidth={3} />
+                    <span>Done</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Claim</span>
+                    <ArrowUpRight size={14} />
+                  </>
+                )}
+              </span>
+            </button>
+
+            {/* BATTLE CARD — Material 3 Sage-Emerald Gradient Container */}
+            <section
+              ref={(el) => {
+                scrollAnimRefs.current[1] = el;
+              }}
+              style={{
+                animationDelay: "90ms",
+                background: isLight
+                  ? "linear-gradient(135deg, #BDE3C8 0%, #9ED4AE 100%)"
+                  : "linear-gradient(135deg, #12281C 0%, #1B3B2A 100%)",
+                color: isLight ? "#0B2917" : "#D3EEDB",
+              }}
+              className={`bento-enter relative col-span-2 flex min-h-[168px] items-center justify-between gap-3 overflow-hidden p-4 lg:col-span-8 lg:min-h-[192px] lg:gap-5 lg:p-6 ${BENTO_CUT}`}
+            >
+              {lobbyAvatarUrl && (
+                <>
+                  <img
+                    src={lobbyAvatarUrl}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    className="pointer-events-none absolute bottom-0 right-0 h-[96%] w-auto select-none object-contain object-bottom opacity-90 sm:right-2"
+                  />
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      background: isLight
+                        ? "linear-gradient(to right, #D3EEDB 0%, rgba(211,238,219,0.86) 58%, rgba(211,238,219,0) 100%)"
+                        : "linear-gradient(to right, #1A3526 0%, rgba(26,53,38,0.88) 58%, rgba(26,53,38,0) 100%)",
+                    }}
+                    className="pointer-events-none absolute inset-0"
+                  />
+                </>
+              )}
+
+              <div className="relative z-10 flex min-w-0 max-w-[78%] flex-1 flex-col justify-between gap-3.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      style={{ color: isLight ? "#1F5233" : "#A8DAB5" }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
+                    >
+                      <img
+                        src="/assets/icons/energy-icon.jpg"
+                        alt=""
+                        className="h-4 w-4 rounded-full object-cover"
+                      />
+                      {userEnergy}/{userMaxEnergy} Energy
+                    </span>
+                    {winStreak > 0 && (
+                      <span
+                        style={{
+                          backgroundColor: isLight ? "#FFDEA6" : "#4D3800",
+                          color: isLight ? "#261900" : "#FFDF9E",
+                        }}
+                        className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                      >
+                        {winStreak}W Streak
+                      </span>
+                    )}
+                  </div>
+                  <h2
+                    style={{ color: isLight ? "#0B2917" : "#FFFFFF" }}
+                    className="mt-1.5 inline-flex items-center gap-2 font-display text-3xl font-black uppercase italic leading-none tracking-tight"
+                  >
+                    <Swords size={24} style={{ color: isLight ? "#146C2E" : "#8CE0A8" }} />
+                    <span>Battle</span>
+                  </h2>
+                  <p
+                    style={{ color: isLight ? "#245739" : "#A8DAB5" }}
+                    className="mt-1 text-xs"
+                  >
+                    Challenge online players or ranked bot rivals.
+                  </p>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenPvp ? onOpenPvp() : onNavigate("battle")
+                    }
+                    style={{
+                      backgroundColor: isLight ? "#146C2E" : "#8CE0A8",
+                      color: isLight ? "#FFFFFF" : "#072111",
+                    }}
+                    className={`inline-flex h-10 items-center justify-center gap-2 px-4 text-xs font-black uppercase tracking-wider shadow-sm hover:brightness-105 cursor-pointer transition-transform active:scale-[0.98] ${BTN_CUT}`}
+                  >
+                    <Globe size={14} />
+                    <span>Online PvP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("battle")}
+                    style={{
+                      backgroundColor: isLight ? "#B8E1C5" : "#284B37",
+                      color: isLight ? "#0B2917" : "#E3F6E9",
+                    }}
+                    className={`inline-flex h-10 items-center justify-center gap-2 px-4 text-xs font-bold uppercase tracking-wider hover:brightness-95 cursor-pointer transition-transform active:scale-[0.98] ${BTN_CUT}`}
+                  >
+                    <Bot size={14} />
+                    <span>Bot Rivals</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* SEASON EVENT — Material 3 Rose Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[2] = el;
+              }}
+              type="button"
+              onClick={() => onNavigate("season")}
+              style={{
+                animationDelay: "140ms",
+                backgroundColor: isLight ? "#FFDAD6" : "#411B20",
+                color: isLight ? "#410002" : "#FFDAD6",
+              }}
+              className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-4 lg:p-5 text-left lg:col-span-4 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                {seasonVillainUrl ? (
+                  <img
+                    src={seasonVillainUrl}
+                    alt={seasonVillainName ?? "Season Boss"}
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-12 shrink-0 rounded-xl object-cover object-top"
+                  />
+                ) : (
                   <span
                     style={{
-                      backgroundColor: isLight ? "#BCE4CA" : "#1B4230",
-                      color: isLight ? "#0B2918" : "#A7F394",
+                      backgroundColor: isLight ? "#FFB4AB" : "#5C2830",
+                      color: isLight ? "#410002" : "#FFDAD6",
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                    className="grid h-14 w-12 shrink-0 place-items-center rounded-xl"
                   >
-                    <span
-                      style={{ backgroundColor: isLight ? "#0E6B35" : "#4ADE80" }}
-                      className="h-1.5 w-1.5 rounded-full"
-                    />
-                    Arena Live
+                    <ShieldAlert size={18} />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div
+                    style={{ color: isLight ? "#93000A" : "#FFB4AB" }}
+                    className="text-[10px] font-bold uppercase tracking-[0.14em]"
+                  >
+                    {featuredEvent
+                      ? `Season · ${featuredEvent.timeLeft} left`
+                      : "Season Event"}
+                  </div>
+                  <div
+                    style={{ color: isLight ? "#410002" : "#FFFFFF" }}
+                    className="mt-0.5 truncate text-base font-bold tracking-tight"
+                  >
+                    {seasonVillainName || featuredEvent?.title || "Active Season"}
+                  </div>
+                  <div
+                    style={{ color: isLight ? "#7A272B" : "#F0B9C0" }}
+                    className="mt-0.5 text-xs"
+                  >
+                    Challenge Season Boss
+                  </div>
+                </div>
+              </div>
+              <span
+                style={{
+                  backgroundColor: isLight ? "#93000A" : "#FFB4AB",
+                  color: isLight ? "#FFFFFF" : "#410002",
+                }}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
+              >
+                <ArrowUpRight size={15} />
+              </span>
+            </button>
+
+            {/* YOUR VAULT — Material 3 Lavender Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[3] = el;
+              }}
+              type="button"
+              onClick={() => onNavigate("collection")}
+              style={{
+                animationDelay: "190ms",
+                backgroundColor: isLight ? "#D9C5FF" : "#231934",
+                color: isLight ? "#21005D" : "#EADDFF",
+              }}
+              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
+                  className="text-[10px] font-bold uppercase tracking-[0.14em]"
+                >
+                  Vault
+                </span>
+                <span
+                  style={{
+                    backgroundColor: isLight ? "#D8C2FF" : "#43345E",
+                    color: isLight ? "#21005D" : "#EADDFF",
+                  }}
+                  className="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
+                >
+                  RTG {animVaultRating}
+                </span>
+              </div>
+
+              <div className="my-3 lg:my-4">
+                <div
+                  style={{ color: isLight ? "#21005D" : "#FFFFFF" }}
+                  className="text-3xl font-bold leading-none tracking-tight tabular-nums"
+                >
+                  {animOwnedCount}
+                  <span
+                    style={{ color: isLight ? "#6750A4" : "#B69DF8" }}
+                    className="text-base font-medium"
+                  >
+                    /{cards.length}
+                  </span>
+                </div>
+                <div
+                  style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
+                  className="mt-1 truncate text-xs"
+                >
+                  {closestSet
+                    ? `${closestSet.owned}/${closestSet.total} in ${closestSet.name}`
+                    : cards.length > 0
+                    ? `${Math.round((ownedCards.length / cards.length) * 100)}% collected`
+                    : "Owned cards"}
+                </div>
+              </div>
+
+              <span
+                style={{ color: isLight ? "#21005D" : "#EADDFF" }}
+                className="inline-flex items-center gap-1 text-xs font-semibold"
+              >
+                <Archive size={13} />
+                <span>Open Vault</span>
+                <ChevronRight size={13} />
+              </span>
+            </button>
+
+            {/* PLAYER RANK — Material 3 Secondary Blue Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[4] = el;
+              }}
+              type="button"
+              onClick={() => onNavigate("profile")}
+              style={{
+                animationDelay: "240ms",
+                backgroundColor: isLight ? "#BED4FA" : "#132033",
+                color: isLight ? "#041E49" : "#D3E3FD",
+              }}
+              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
+                  className="text-[10px] font-bold uppercase tracking-[0.14em]"
+                >
+                  {rankName || "Rank"}
+                </span>
+                <img
+                  src="/assets/icons/trophy-icon.jpg"
+                  alt=""
+                  className="h-5 w-5 rounded-md object-cover"
+                />
+              </div>
+
+              <div className="my-3 lg:my-4">
+                <div className="flex items-baseline justify-between">
+                  <span
+                    style={{ color: isLight ? "#041E49" : "#FFFFFF" }}
+                    className="text-3xl font-bold leading-none tracking-tight tabular-nums"
+                  >
+                    Lv.{animLevel}
                   </span>
                   <span
-                    style={{ color: isLight ? "#18472B" : "#C7DDD0" }}
+                    style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
                     className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
                   >
-                    <Zap size={12} style={{ color: isLight ? "#0E6B35" : "#A7F394" }} />
-                    {userEnergy}/{userMaxEnergy} Energy
+                    <img
+                      src="/assets/icons/exp-icon.jpg"
+                      alt=""
+                      className="h-3.5 w-3.5 rounded-full object-cover"
+                    />
+                    {animXp}%
                   </span>
-                  {winStreak > 0 && (
-                    <span
-                      style={{ backgroundColor: "#F5C542", color: "#1A1300" }}
-                      className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                    >
-                      {winStreak}W Streak
-                    </span>
-                  )}
                 </div>
-                <h2
-                  style={{ color: isLight ? "#0B2918" : "#FFFFFF" }}
-                  className="mt-1.5 font-display text-2xl lg:text-3xl font-black uppercase italic tracking-tight"
+                <div
+                  style={{ color: isLight ? "#1E468A" : "#A8C7FA" }}
+                  className="mt-1 truncate text-xs"
                 >
-                  Duel Arena
-                </h2>
+                  {playerName}
+                </div>
+              </div>
+
+              <div>
+                <div
+                  style={{ backgroundColor: isLight ? "#B6CEF7" : "#2B405E" }}
+                  className="h-1.5 w-full overflow-hidden rounded-full"
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${clampedXp}%`,
+                      backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
+                    }}
+                  />
+                </div>
+                <div
+                  style={{ color: isLight ? "#1E468A" : "#A8C7FA" }}
+                  className="mt-1.5 text-[11px]"
+                >
+                  {100 - clampedXp}% to Lv.{level + 1}
+                </div>
+              </div>
+            </button>
+
+            {/* BOOSTER PACKS — Material 3 Tertiary Gold Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[5] = el;
+              }}
+              type="button"
+              onClick={() => onNavigate("shop")}
+              style={{
+                animationDelay: "290ms",
+                backgroundColor: isLight ? "#E9C35C" : "#302306",
+                color: isLight ? "#241A00" : "#FFE08A",
+              }}
+              className={`bento-enter relative overflow-hidden col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+            >
+              <img
+                src="/assets/packs/pack-epic.jpg"
+                alt=""
+                aria-hidden="true"
+                className={`pointer-events-none absolute -right-4 -bottom-2 h-24 w-28 object-cover opacity-20 mix-blend-luminosity ${
+                  isLight ? "opacity-15" : "opacity-25"
+                }`}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 lg:gap-2">
+                  <PackageOpen size={15} style={{ color: isLight ? "#241A00" : "#FFE08A" }} />
+                  <span
+                    style={{ color: isLight ? "#4A3600" : "#F6D57A" }}
+                    className="text-[10px] font-black uppercase tracking-[0.14em]"
+                  >
+                    Packs
+                  </span>
+                </div>
+                {heldPacksCount > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: isLight ? "#241A00" : "#FFE08A",
+                      color: isLight ? "#F6D57A" : "#241A00",
+                    }}
+                    className="rounded-full px-2 py-0.5 text-[10px] font-black animate-pulse"
+                  >
+                    Open {heldPacksCount}
+                  </span>
+                )}
+              </div>
+
+              <div className="my-2.5 lg:my-3 flex flex-wrap items-center gap-1">
+                {packs.length > 0 ? (
+                  packs.slice(0, 2).map((p) => (
+                    <span
+                      key={p.id}
+                      style={{
+                        backgroundColor: isLight ? "rgba(36,26,0,0.12)" : "rgba(255,224,138,0.14)",
+                        color: isLight ? "#241A00" : "#FFE08A",
+                      }}
+                      className="rounded-full px-2 py-0.5 text-[10px] lg:text-[11px] font-bold"
+                    >
+                      {p.tier} · {p.price}G
+                    </span>
+                  ))
+                ) : (
+                  <span
+                    style={{ color: isLight ? "#4A3600" : "#F6D57A" }}
+                    className="text-[11px] lg:text-xs font-bold"
+                  >
+                    Browse packs in Market
+                  </span>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[10px] lg:text-[11px]">
+                  <span style={{ color: isLight ? "#4A3600" : "#F6D57A" }} className="font-bold">
+                    Pity
+                  </span>
+                  <span style={{ color: isLight ? "#241A00" : "#FFE08A" }} className="font-black tabular-nums">
+                    {animPity}/{pityTarget}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    backgroundColor: isLight ? "rgba(36,26,0,0.18)" : "rgba(255,224,138,0.2)",
+                  }}
+                  className="h-2 w-full overflow-hidden rounded-full"
+                >
+                  <div
+                    style={{
+                      width: `${pityPct}%`,
+                      backgroundColor: isLight ? "#241A00" : "#FFE08A",
+                    }}
+                    className="h-full rounded-full transition-all duration-500"
+                  />
+                </div>
+              </div>
+            </button>
+
+            {/* DAILY CONTRACTS — Material 3 Olive-Mint Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[6] = el;
+              }}
+              type="button"
+              onClick={() => setContractsOpen(true)}
+              style={{
+                animationDelay: "340ms",
+                backgroundColor: isLight ? "#C9E8AC" : "#172514",
+                color: isLight ? "#122106" : "#D7F5BE",
+              }}
+              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 lg:gap-2">
+                  <Target size={14} style={{ color: isLight ? "#354E1F" : "#B8EA8F" }} />
+                  <span
+                    style={{ color: isLight ? "#5C626E" : "#A2A8B5" }}
+                    className="text-[10px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em]"
+                  >
+                    Contracts
+                  </span>
+                </div>
+                {contractSummary && (
+                  <span
+                    style={{ color: isLight ? "#5C626E" : "#A2A8B5" }}
+                    className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold"
+                  >
+                    <Clock size={11} />
+                    {contractSummary.resetIn}
+                  </span>
+                )}
+              </div>
+
+              <div className="my-2 lg:my-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div
+                    style={{ color: isLight ? "#141619" : "#FFFFFF" }}
+                    className="text-sm lg:text-base font-bold"
+                  >
+                    {contractSummary && contractSummary.claimable > 0
+                      ? `${contractSummary.claimable} Ready`
+                      : "Today's Goal"}
+                  </div>
+                  <span
+                    style={{ color: isLight ? "#D24B30" : "#A7F394" }}
+                    className="text-xs lg:text-sm font-bold tabular-nums shrink-0"
+                  >
+                    {animDoneContracts}/{totalContracts || "—"}
+                  </span>
+                </div>
                 <p
-                  style={{ color: isLight ? "#1F5234" : "#A5C5B2" }}
-                  className="mt-1 text-xs"
+                  style={{ color: isLight ? "#5C626E" : "#A2A8B5" }}
+                  className="mt-1 line-clamp-2 text-[11px] leading-snug"
                 >
-                  Battle live players online or challenge ranked bot rivals.
+                  {contractSummary?.nextTask || "Tap to view daily objectives"}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenPvp ? onOpenPvp() : onNavigate("battle")
-                  }
-                  style={{
-                    backgroundColor: isLight ? "#0E6B35" : "#A7F394",
-                    color: isLight ? "#FFFFFF" : "#0D2000",
-                  }}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider shadow-sm hover:brightness-105 cursor-pointer transition-transform active:scale-[0.98]"
-                >
-                  <Globe size={14} />
-                  <span>Online PvP</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("battle")}
-                  style={{
-                    backgroundColor: isLight ? "#BCE4CA" : "#1C3D2D",
-                    color: isLight ? "#0B2918" : "#D2F8DF",
-                  }}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider hover:brightness-95 cursor-pointer transition-transform active:scale-[0.98]"
-                >
-                  <Bot size={14} />
-                  <span>Bot Rivals</span>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* SEASON EVENT */}
-          <button
-            ref={(el) => {
-              scrollAnimRefs.current[2] = el;
-            }}
-            type="button"
-            onClick={() => onNavigate("season")}
-            style={{
-              animationDelay: "120ms",
-              backgroundColor: isLight ? "#FCE4E8" : "#2E151E",
-              color: isLight ? "#4A1221" : "#FCE6EC",
-            }}
-            className="bento-enter col-span-2 flex items-center justify-between gap-3 rounded-2xl p-4 lg:p-5 text-left lg:col-span-4 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
-          >
-            <div className="flex min-w-0 items-center gap-3">
-              {seasonVillainUrl ? (
-                <img
-                  src={seasonVillainUrl}
-                  alt={seasonVillainName ?? "Season Boss"}
-                  referrerPolicy="no-referrer"
-                  className="h-12 w-12 lg:h-14 lg:w-14 shrink-0 rounded-xl object-cover object-top"
-                />
-              ) : (
-                <span
-                  style={{
-                    backgroundColor: isLight ? "#F7C6CF" : "#4A202E",
-                    color: isLight ? "#6E1A30" : "#FFB2BE",
-                  }}
-                  className="grid h-12 w-12 lg:h-14 lg:w-14 shrink-0 place-items-center rounded-xl"
-                >
-                  <Skull size={18} />
-                </span>
-              )}
-              <div className="min-w-0">
-                <div
-                  style={{ color: isLight ? "#8C223D" : "#FFB2BE" }}
-                  className="text-[10px] font-bold uppercase tracking-wider"
-                >
-                  {featuredEvent
-                    ? `Season · ${featuredEvent.timeLeft} left`
-                    : "Season Event"}
-                </div>
-                <div
-                  style={{ color: isLight ? "#3D0D1A" : "#FFFFFF" }}
-                  className="mt-0.5 truncate text-sm lg:text-base font-bold"
-                >
-                  {seasonVillainName || featuredEvent?.title || "Active Season"}
-                </div>
-                <div
-                  style={{ color: isLight ? "#6E1A30" : "#F2B8C6" }}
-                  className="mt-1 text-xs font-semibold"
-                >
-                  Challenge Boss →
-                </div>
-              </div>
-            </div>
-          </button>
-
-          {/* YOUR VAULT */}
-          <button
-            ref={(el) => {
-              scrollAnimRefs.current[3] = el;
-            }}
-            type="button"
-            onClick={() => onNavigate("collection")}
-            style={{
-              animationDelay: "170ms",
-              backgroundColor: isLight ? "#ECE5FA" : "#241B36",
-              color: isLight ? "#241247" : "#EFE8F8",
-            }}
-            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                style={{ color: isLight ? "#4E2E8C" : "#D8BFFF" }}
-                className="text-[10px] font-bold uppercase tracking-[0.14em]"
-              >
-                Your Vault
-              </span>
-              <span
-                style={{
-                  backgroundColor: isLight ? "#D7C9F5" : "#382A54",
-                  color: isLight ? "#241247" : "#EFE8F8",
-                }}
-                className="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
-              >
-                RTG {vaultRating}
-              </span>
-            </div>
-
-            <div className="my-2.5 lg:my-4">
               <div
-                style={{ color: isLight ? "#1D0E3B" : "#FFFFFF" }}
-                className="text-2xl lg:text-3xl font-bold leading-none tabular-nums"
-              >
-                {ownedCards.length}
-                <span
-                  style={{ color: isLight ? "#5D4294" : "#B8A3DC" }}
-                  className="text-sm lg:text-base font-semibold"
-                >
-                  /{cards.length}
-                </span>
-              </div>
-              <div
-                style={{ color: isLight ? "#4E2E8C" : "#CBBCE0" }}
-                className="mt-1 text-[11px] lg:text-xs"
-              >
-                {cards.length > 0
-                  ? `${Math.round((ownedCards.length / cards.length) * 100)}% collected`
-                  : "Owned cards"}
-              </div>
-            </div>
-
-            <span
-              style={{ color: isLight ? "#241247" : "#EFE8F8" }}
-              className="inline-flex items-center gap-1 text-xs font-bold"
-            >
-              <Layers size={13} style={{ color: isLight ? "#4E2E8C" : "#D8BFFF" }} />
-              <span>Open Vault</span>
-              <ChevronRight size={13} />
-            </span>
-          </button>
-
-          {/* PLAYER RANK */}
-          <button
-            ref={(el) => {
-              scrollAnimRefs.current[4] = el;
-            }}
-            type="button"
-            onClick={() => onNavigate("profile")}
-            style={{
-              animationDelay: "210ms",
-              backgroundColor: isLight ? "#DFEAFA" : "#162438",
-              color: isLight ? "#0C2142" : "#E8EFFA",
-            }}
-            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                style={{ color: isLight ? "#22457A" : "#B2C8FF" }}
-                className="text-[10px] font-bold uppercase tracking-[0.14em]"
-              >
-                {rankName || "Player Rank"}
-              </span>
-              <Crown size={14} style={{ color: isLight ? "#8A6200" : "#FFDF9E" }} />
-            </div>
-
-            <div className="my-2.5 lg:my-4">
-              <div className="flex items-baseline justify-between">
-                <span
-                  style={{ color: isLight ? "#081936" : "#FFFFFF" }}
-                  className="text-2xl lg:text-3xl font-bold leading-none tabular-nums"
-                >
-                  Lv.{level}
-                </span>
-                <span
-                  style={{ color: isLight ? "#22457A" : "#B2C8FF" }}
-                  className="text-xs font-bold tabular-nums"
-                >
-                  {clampedXp}%
-                </span>
-              </div>
-              <div
-                style={{ color: isLight ? "#2B4D82" : "#A9C1E0" }}
-                className="mt-1 truncate text-[11px] lg:text-xs"
-              >
-                {playerName}
-              </div>
-            </div>
-
-            <div>
-              <div
-                style={{ backgroundColor: isLight ? "#C1D6F5" : "#263B59" }}
+                style={{ backgroundColor: isLight ? "#E6E8EC" : "#2D313B" }}
                 className="h-2 w-full overflow-hidden rounded-full"
               >
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{
-                    width: `${clampedXp}%`,
-                    backgroundColor: isLight ? "#22457A" : "#93B8FF",
+                    width: `${contractPct}%`,
+                    backgroundColor: isLight ? "#D24B30" : "#A7F394",
                   }}
                 />
               </div>
-              <div
-                style={{ color: isLight ? "#22457A" : "#A9C1E0" }}
-                className="mt-1 text-[10px] lg:mt-1.5 lg:text-[11px]"
-              >
-                {100 - clampedXp}% to Lv.{level + 1}
-              </div>
-            </div>
-          </button>
+            </button>
 
-          {/* BOOSTER PACKS — Gold Card */}
-          <button
-            ref={(el) => {
-              scrollAnimRefs.current[5] = el;
-            }}
-            type="button"
-            onClick={() => onNavigate("shop")}
-            style={{
-              animationDelay: "250ms",
-              backgroundColor: "#F2C349",
-              color: "#1C1400",
-            }}
-            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 lg:gap-2">
-                <Package size={15} style={{ color: "#1C1400" }} />
-                <span
-                  style={{ color: "#362700" }}
-                  className="text-[10px] font-black uppercase tracking-[0.14em]"
-                >
-                  Booster Packs
-                </span>
-              </div>
-              {heldPacksCount > 0 && (
-                <span
-                  style={{ backgroundColor: "#1C1400", color: "#F2C349" }}
-                  className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                >
-                  {heldPacksCount} Held
-                </span>
-              )}
-            </div>
-
-            <div className="my-2.5 lg:my-3 flex flex-wrap items-center gap-1">
-              {packs.length > 0 ? (
-                packs.slice(0, 3).map((p) => (
+            {/* GANG MODE — Material 3 Deep Crimson Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[7] = el;
+              }}
+              type="button"
+              onClick={() => onNavigate("gang")}
+              style={{
+                animationDelay: "390ms",
+                backgroundColor: isLight ? "#F2C6CC" : "#2E1318",
+                color: isLight ? "#3B0912" : "#F8D2D7",
+              }}
+              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Users size={15} style={{ color: isLight ? "#7A1626" : "#F2A0AC" }} />
                   <span
-                    key={p.id}
-                    style={{ backgroundColor: "rgba(28,20,0,0.13)", color: "#1C1400" }}
-                    className="rounded-full px-2 py-0.5 text-[10px] lg:text-[11px] font-bold"
+                    style={{ color: isLight ? "#7A1626" : "#F2A0AC" }}
+                    className="text-[10px] font-black uppercase tracking-[0.14em]"
                   >
-                    {p.tier} · {p.price}G
+                    Gang Mode
                   </span>
-                ))
-              ) : (
-                <span style={{ color: "#362700" }} className="text-[11px] lg:text-xs font-bold">
-                  Browse packs in Market
-                </span>
-              )}
-            </div>
-
-            <div>
-              <div className="mb-1 flex items-center justify-between text-[10px] lg:text-[11px]">
-                <span style={{ color: "#362700" }} className="font-bold">
-                  Pity Progress
-                </span>
-                <span style={{ color: "#1C1400" }} className="font-black tabular-nums">
-                  {packPityCounter}/{pityTarget}
-                </span>
-              </div>
-              <div
-                style={{ backgroundColor: "rgba(28,20,0,0.2)" }}
-                className="h-2 w-full overflow-hidden rounded-full"
-              >
-                <div
-                  style={{
-                    width: `${pityPct}%`,
-                    backgroundColor: "#1C1400",
-                  }}
-                  className="h-full rounded-full transition-all duration-500"
-                />
-              </div>
-            </div>
-          </button>
-
-          {/* DAILY CONTRACTS */}
-          <button
-            ref={(el) => {
-              scrollAnimRefs.current[6] = el;
-            }}
-            type="button"
-            onClick={() => setContractsOpen(true)}
-            style={{
-              animationDelay: "290ms",
-              backgroundColor: isLight ? "#E2F2D5" : "#1C2918",
-              color: isLight ? "#14260B" : "#E8F0E4",
-            }}
-            className="bento-enter col-span-1 flex flex-col justify-between rounded-2xl p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-[transform,opacity] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.985] will-change-transform"
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 lg:gap-2">
-                <Flame size={14} style={{ color: isLight ? "#B55200" : "#FFB784" }} />
-                <span
-                  style={{ color: isLight ? "#2E4F1E" : "#B8EA8F" }}
-                  className="text-[10px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em]"
-                >
-                  Daily Contracts
-                </span>
-              </div>
-              {contractSummary && (
-                <span
-                  style={{ color: isLight ? "#2E4F1E" : "#B8EA8F" }}
-                  className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold"
-                >
-                  <Clock size={11} />
-                  {contractSummary.resetIn}
-                </span>
-              )}
-            </div>
-
-            <div className="my-2 lg:my-2.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <div
-                  style={{ color: isLight ? "#102107" : "#FFFFFF" }}
-                  className="text-sm lg:text-base font-bold"
-                >
-                  {contractSummary && contractSummary.claimable > 0
-                    ? `${contractSummary.claimable} Ready to Claim`
-                    : "Today's Goal"}
                 </div>
-                <span
-                  style={{ color: isLight ? "#265211" : "#B8EA8F" }}
-                  className="text-xs lg:text-sm font-bold tabular-nums shrink-0"
-                >
-                  {doneContracts}/{totalContracts || "—"}
-                </span>
+                <ArrowUpRight size={14} style={{ color: isLight ? "#7A1626" : "#F2A0AC" }} />
               </div>
-              <p
-                style={{ color: isLight ? "#2E4F1E" : "#B8EA8F" }}
-                className="mt-1 line-clamp-2 text-[11px] leading-snug opacity-90"
-              >
-                {contractSummary?.nextTask || "Tap to view daily objectives"}
-              </p>
-            </div>
 
-            <div
-              style={{ backgroundColor: isLight ? "#C4E0B0" : "#2D4227" }}
-              className="h-2 w-full overflow-hidden rounded-full"
+              <div className="my-2.5 lg:my-3">
+                <div
+                  style={{ color: isLight ? "#3B0912" : "#FFFFFF" }}
+                  className="text-base lg:text-lg font-black leading-tight"
+                >
+                  Gang Turf
+                </div>
+                <p
+                  style={{ color: isLight ? "#6E1D2B" : "#E5B4BC" }}
+                  className="mt-1 text-[11px] leading-snug"
+                >
+                  Squad up, raid rival districts &amp; earn turf rewards
+                </p>
+              </div>
+
+              <span
+                style={{ color: isLight ? "#7A1626" : "#F2A0AC" }}
+                className="inline-flex items-center gap-1 text-xs font-bold"
+              >
+                <span>Enter Gang</span>
+                <ChevronRight size={13} />
+              </span>
+            </button>
+
+            {/* STORY MODE — Material 3 Deep Teal Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[8] = el;
+              }}
+              type="button"
+              onClick={() => onNavigate("stories")}
+              style={{
+                animationDelay: "440ms",
+                backgroundColor: isLight ? "#B7E2DF" : "#102826",
+                color: isLight ? "#062A28" : "#C9F2EE",
+              }}
+              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
             >
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${contractPct}%`,
-                  backgroundColor: isLight ? "#265211" : "#B8EA8F",
-                }}
-              />
-            </div>
-          </button>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <BookOpen size={15} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
+                  <span
+                    style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
+                    className="text-[10px] font-black uppercase tracking-[0.14em]"
+                  >
+                    Story Mode
+                  </span>
+                </div>
+                <ArrowUpRight size={14} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
+              </div>
+
+              <div className="my-2.5 lg:my-3">
+                <div
+                  style={{ color: isLight ? "#062A28" : "#FFFFFF" }}
+                  className="text-base lg:text-lg font-black leading-tight"
+                >
+                  Campaign
+                </div>
+                <p
+                  style={{ color: isLight ? "#144C48" : "#A2DBD6" }}
+                  className="mt-1 text-[11px] leading-snug"
+                >
+                  Play story chapters &amp; unlock exclusive scenes
+                </p>
+              </div>
+
+              <span
+                style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
+                className="inline-flex items-center gap-1 text-xs font-bold"
+              >
+                <span>Play Story</span>
+                <ChevronRight size={13} />
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -944,7 +1661,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           >
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Flame
+                <Target
                   size={16}
                   className={isLight ? "text-[#9A4500]" : "text-[#FFB784]"}
                 />
@@ -966,6 +1683,10 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           </div>
         </div>
       )}
+      <ConfettiCelebration
+        active={celebrate}
+        onComplete={() => setCelebrate(false)}
+      />
     </main>
   );
 };

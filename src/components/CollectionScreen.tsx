@@ -24,8 +24,17 @@ import {
   UserProfile,
 } from "../types/game";
 import { GameCard, RARITY_CARD_STYLES } from "./GameCard";
+import { CardInspect3DModal } from "./CardInspect3DModal";
+import { ConfettiCelebration } from "./ConfettiCelebration";
 import { MobileRaritySliders } from "./MobileRaritySliders";
 import { api, AvatarItem } from "../api/client";
+import {
+  isFeedbackMuted,
+  playLevelUpChime,
+  setFeedbackMuted,
+} from "../utils/feedback";
+import { loadBentoSettings, saveBentoSetting } from "../utils/bentoSettings";
+import { buildCardGalleryEntries } from "../utils/galleryEntries";
 
 /* ───────────── Types you can move to ../types/game later ───────────── */
 
@@ -84,9 +93,12 @@ interface CollectionScreenProps {
   fetishes?: FetishItem[];
   selectedFetish?: string;
   relationshipSlots?: UserProfile["relationshipSlots"];
+  userCoins?: number;
+  userStats?: UserProfile["stats"];
   userShards?: number;
   onUserUpdated?: (user: UserProfile, toastMsg?: string) => void;
   onRefreshData?: () => Promise<void>;
+  onUseInBattle?: (cardId: string) => void;
   onSavePreferences?: (payload: {
     fetish: string;
     relationshipSlots: NonNullable<UserProfile["relationshipSlots"]>;
@@ -438,13 +450,20 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   fetishes = [],
   selectedFetish = "",
   relationshipSlots = [],
+  userCoins = 0,
+  userStats,
   userShards = 0,
   onUserUpdated,
   onRefreshData,
+  onUseInBattle,
   onSavePreferences,
 }) => {
   const [upgradingCard, setUpgradingCard] = useState(false);
+  const [celebrateUpgrade, setCelebrateUpgrade] = useState(false);
   const [tab, setTab] = useState<ProfileTab>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
   const [preferenceFetish, setPreferenceFetish] = useState(selectedFetish);
@@ -459,6 +478,42 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   const [savingPreferences, setSavingPreferences] = useState(false);
   const [activePreferenceSlot, setActivePreferenceSlot] = useState(1);
   const [liveVillain, setLiveVillain] = useState<SeasonVillain | null>(null);
+  const [savingAvatarId, setSavingAvatarId] = useState<string | null>(null);
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => isFeedbackMuted());
+  const [showcaseIds, setShowcaseIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("profile_showcase_ids");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [editingShowcaseSlot, setEditingShowcaseSlot] = useState<number | null>(null);
+  const [showcaseInspectCard, setShowcaseInspectCard] = useState<Performer | null>(null);
+  const [claimedMilestones, setClaimedMilestones] = useState<number[]>(() => {
+    try {
+      const raw = localStorage.getItem("vault_claimed_milestones");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient">(
+    () => loadBentoSettings().bgMode
+  );
+  const [bentoBlurPct, setBentoBlurPct] = useState<number>(
+    () => loadBentoSettings().blurPct
+  );
+  const [bentoHeroMode, setBentoHeroMode] = useState<"cards" | "full_image">(
+    () => loadBentoSettings().heroMode
+  );
+
+  const updateBentoSetting = (
+    key: "bento_bg_mode" | "bento_blur_pct" | "bento_hero_mode",
+    value: string
+  ) => saveBentoSetting(key, value);
 
   useEffect(() => {
     let active = true;
@@ -536,6 +591,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
     assetUrl: string;
   } | null>(null);
   const [upgradingCardLevel, setUpgradingCardLevel] = useState(false);
+  const [upgradeSuccessMsg, setUpgradeSuccessMsg] = useState<string | null>(null);
   const [upgradeCardError, setUpgradeCardError] = useState<string | null>(null);
   const [wishlistBusyId, setWishlistBusyId] = useState<string | null>(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -643,34 +699,159 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   void featuredClaim;
   void RewardRow;
 
+  // Standalone full-page gallery showcase when a model is opened
+  if (tab === "cards" && showScenesView && galleryChar) {
+    const progChar = sceneGallery.find((c) => c.cardId === galleryChar.id);
+    const cardLv = galleryChar.cardLevel ?? 1;
+    const { entries, unlockedEntries } = buildCardGalleryEntries(galleryChar, progChar);
+    const safeIdx = Math.min(activeClipIdx, Math.max(0, unlockedEntries.length - 1));
+    const currentClip = unlockedEntries[safeIdx] ?? unlockedEntries[0];
+
+    return (
+      <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y bg-transparent text-white">
+        <div className="mx-auto max-w-3xl space-y-4 px-3 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setGalleryChar(null)}
+              className={`inline-flex items-center gap-1.5 border border-[#252830] bg-[#101216] px-4 py-2 text-xs font-black italic uppercase tracking-wider text-white hover:border-[var(--accent)] cursor-pointer ${CTA_CUT}`}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Back to Gallery</span>
+            </button>
+            <span className={`border border-[var(--accent)]/40 bg-[#101216] px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-[var(--accent)] ${CUT_SM}`}>
+              {unlockedEntries.length}/{entries.length} Unlocked
+            </span>
+          </div>
+
+          <div className={`border border-[#252830] bg-[#101216] p-4 ${CUT_SM}`}>
+            <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
+              {galleryChar.rarity} · Card Lv.{cardLv}
+            </div>
+            <h1
+              style={{ color: "#FFFFFF" }}
+              className="mt-0.5 font-display text-2xl sm:text-3xl font-black italic uppercase"
+            >
+              {galleryChar.name}
+            </h1>
+          </div>
+
+          <div className={`relative overflow-hidden border border-[#252830] bg-black aspect-[3/4] max-h-[65vh] mx-auto flex items-center justify-center ${CUT_SM}`}>
+            {currentClip?.isVideo && currentClip.url ? (
+              <video
+                key={currentClip.url}
+                src={currentClip.url}
+                controls
+                autoPlay
+                playsInline
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <img
+                src={currentClip?.url ?? galleryChar.portraitUrl}
+                alt={galleryChar.name}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover object-top"
+              />
+            )}
+            {unlockedEntries.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveClipIdx(
+                      (safeIdx - 1 + unlockedEntries.length) % unlockedEntries.length
+                    )
+                  }
+                  aria-label="Previous clip"
+                  className={`absolute left-2 top-1/2 -translate-y-1/2 grid h-10 w-10 place-items-center border border-[#252830] bg-black/75 text-white hover:border-[var(--accent)] cursor-pointer ${CUT_SM}`}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveClipIdx((safeIdx + 1) % unlockedEntries.length)
+                  }
+                  aria-label="Next clip"
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 grid h-10 w-10 place-items-center border border-[#252830] bg-black/75 text-white hover:border-[var(--accent)] cursor-pointer ${CUT_SM}`}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {entries.map((entry, idx) => {
+              const unlockedIdx = entry.unlocked
+                ? unlockedEntries.findIndex(
+                    (u) => u.label === entry.label && u.url === entry.url
+                  )
+                : -1;
+              const isActive = entry.unlocked && unlockedIdx === safeIdx;
+              return (
+                <button
+                  key={`${entry.label}-${idx}`}
+                  type="button"
+                  disabled={!entry.unlocked}
+                  onClick={() => {
+                    if (entry.unlocked && unlockedIdx >= 0) {
+                      setActiveClipIdx(unlockedIdx);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 border px-3.5 py-2 text-[11px] font-black italic uppercase tracking-wider transition ${CUT_SM} ${
+                    !entry.unlocked
+                      ? "border-[#252830] bg-[#12141a] text-zinc-500 grayscale opacity-60 cursor-not-allowed"
+                      : isActive
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
+                      : "border-[#252830] bg-[#101216] text-zinc-200 hover:border-[var(--accent)] cursor-pointer"
+                  }`}
+                >
+                  {!entry.unlocked && <Lock className="h-3 w-3 text-amber-400" />}
+                  <span>{entry.label}</span>
+                  {!entry.unlocked && (
+                    <span className="text-[9px] text-amber-300/90">
+                      Lv.{entry.requiredLevel}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y lg:overflow-hidden bg-transparent text-white">
       <div className="max-w-[1400px] w-full h-full mx-auto px-0 md:px-6 pt-3 md:pt-4 pb-28 lg:pb-6 flex flex-col gap-3 md:gap-4">
         {/* ── Top bar: title, squad stats, Extras ── */}
-        <header className="anim-enter-top px-3 md:px-0 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <h1 className="font-display text-xl sm:text-2xl font-black italic uppercase tracking-tight">
+        <header className="anim-enter-top px-3 md:px-0 flex items-center justify-between gap-2 md:gap-3 shrink-0">
+          <h1 className="min-w-0 truncate font-display text-base sm:text-2xl font-black italic uppercase tracking-tight">
             Player Profile
           </h1>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <div className="flex items-center border border-[#252830] bg-[#15171c]/90 divide-x divide-[#252830] overflow-hidden">
-              <div className="px-3 sm:px-4 py-2.5">
-                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
+              <div className="px-2 sm:px-4 py-1.5 sm:py-2.5">
+                <div className="text-[8px] sm:text-[9px] font-black tracking-[0.16em] sm:tracking-[0.2em] text-[#8e95a2] uppercase">
                   Squad
                 </div>
-                <div className="mt-0.5 font-display text-lg font-black tabular-nums leading-none">
+                <div className="mt-0.5 font-display text-sm sm:text-lg font-black tabular-nums leading-none">
                   {squadOvr}
-                  <span className="ml-1 text-[10px] text-[var(--accent)]">OVR</span>
+                  <span className="ml-0.5 sm:ml-1 text-[9px] sm:text-[10px] text-[var(--accent)]">OVR</span>
                 </div>
               </div>
-              <div className="px-3 sm:px-4 py-2.5">
-                <div className="text-[9px] font-black tracking-[0.2em] text-[#8e95a2] uppercase">
+              <div className="px-2 sm:px-4 py-1.5 sm:py-2.5">
+                <div className="text-[8px] sm:text-[9px] font-black tracking-[0.16em] sm:tracking-[0.2em] text-[#8e95a2] uppercase">
                   Cards
                 </div>
-                <div className="mt-0.5 font-display text-lg font-black tabular-nums leading-none">
+                <div className="mt-0.5 font-display text-sm sm:text-lg font-black tabular-nums leading-none">
                   {ownedCards.length}
                   {catalogCount ? (
-                    <span className="text-xs text-[#8e95a2]">/{catalogCount}</span>
+                    <span className="text-[10px] sm:text-xs text-[#8e95a2]">/{catalogCount}</span>
                   ) : null}
                 </div>
               </div>
@@ -692,9 +873,9 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                 onClick={() => onNavigate("admin")}
                 aria-label="Open Extras"
                 title="Extras — card catalog, TPDB imports, settings"
-                className={`flex items-center gap-2 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] px-3.5 py-2.5 transition-colors active:scale-95 cursor-pointer ${FOCUS}`}
+                className={`flex items-center gap-1.5 sm:gap-2 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] text-[#9ca3af] hover:text-[var(--accent)] px-2.5 sm:px-3.5 py-2 sm:py-2.5 transition-colors active:scale-95 cursor-pointer ${FOCUS}`}
               >
-                <SlidersHorizontal className="w-5 h-5" />
+                <SlidersHorizontal className="w-4 h-4 sm:w-5 sm:h-5" />
                 <span className="hidden sm:inline text-sm font-bold">Extras</span>
               </button>
             )}
@@ -909,7 +1090,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               className="flex-1 min-h-0 flex flex-col"
             >
               {tab === "rewards" ? (
-                <div className="flex-1 min-h-0 lg:overflow-y-auto p-3 sm:p-4 flex flex-col gap-3">
+                <div className="flex-1 min-h-0 lg:overflow-y-auto p-3 sm:p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-4 flex flex-col gap-3">
                   {/* Player Profile Card */}
                   <div className={`border border-[#252830] bg-[#101216] p-4 flex items-center gap-4 ${CUT_SM}`}>
                     <div className="h-20 w-16 shrink-0 overflow-hidden border border-[#252830] bg-[#15171c]">
@@ -944,6 +1125,42 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                           {ownedCards.length}
                           {catalogCount ? `/${catalogCount}` : ""} Cards
                         </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Merged Profile Stats & Currency Row */}
+                  <div className={`grid grid-cols-4 border border-[#252830] bg-[#101216] divide-x divide-[#252830] ${CUT_SM}`}>
+                    <div className="p-2.5 text-center">
+                      <div className="text-[9px] font-black uppercase tracking-wider text-[#8e95a2]">
+                        Battles
+                      </div>
+                      <div className="mt-0.5 font-display text-sm font-black tabular-nums text-white">
+                        {userStats?.battlesPlayed ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-2.5 text-center">
+                      <div className="text-[9px] font-black uppercase tracking-wider text-[#8e95a2]">
+                        Wins
+                      </div>
+                      <div className="mt-0.5 font-display text-sm font-black tabular-nums text-[var(--accent)]">
+                        {userStats?.wins ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-2.5 text-center">
+                      <div className="text-[9px] font-black uppercase tracking-wider text-[#8e95a2]">
+                        Gold
+                      </div>
+                      <div className="mt-0.5 font-display text-sm font-black tabular-nums text-amber-300">
+                        {userCoins.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="p-2.5 text-center">
+                      <div className="text-[9px] font-black uppercase tracking-wider text-[#8e95a2]">
+                        Shards
+                      </div>
+                      <div className="mt-0.5 font-display text-sm font-black tabular-nums text-sky-300">
+                        {userShards.toLocaleString()}
                       </div>
                     </div>
                   </div>
@@ -984,6 +1201,398 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                     >
                       Challenge
                     </button>
+                  </div>
+
+                  {/* Trophy Showcase (Top 3 Pinned Cards) */}
+                  {ownedCards.length > 0 && (
+                    <div className={`border border-[#252830] bg-[#101216] p-4 space-y-3 ${CUT_SM}`}>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Award className="w-4 h-4 text-[var(--accent)]" />
+                          <h3 className="font-display text-sm font-black italic uppercase tracking-wider text-white">
+                            Trophy Showcase
+                          </h3>
+                        </div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#8e95a2]">
+                          Tap to 3D Inspect
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {[0, 1, 2].map((slotIdx) => {
+                          const topFallback = [...ownedCards]
+                            .sort((a, b) => b.overall - a.overall)[slotIdx];
+                          const pinned =
+                            ownedCards.find((c) => c.id === showcaseIds[slotIdx]) ??
+                            topFallback;
+                          if (!pinned) return null;
+                          const isEditing = editingShowcaseSlot === slotIdx;
+                          return (
+                            <div key={slotIdx} className="space-y-1">
+                              <button
+                                type="button"
+                                onClick={() => setShowcaseInspectCard(pinned)}
+                                className={`group relative aspect-[3/4] w-full overflow-hidden border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] transition cursor-pointer ${CUT_SM}`}
+                              >
+                                <img
+                                  src={pinned.portraitUrl}
+                                  alt={pinned.name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+                                <span className="absolute left-1.5 top-1.5 bg-black/80 px-1.5 py-0.5 text-[9px] font-black text-[var(--accent)] tabular-nums">
+                                  {pinned.overall}
+                                </span>
+                                <div className="absolute inset-x-0 bottom-0 p-1.5 text-left">
+                                  <div
+                                    style={{ color: "#FFFFFF" }}
+                                    className="truncate text-[10px] font-black uppercase"
+                                  >
+                                    {pinned.name}
+                                  </div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingShowcaseSlot(isEditing ? null : slotIdx)
+                                }
+                                className="w-full py-1 text-[9px] font-black uppercase tracking-wider text-zinc-400 hover:text-[var(--accent)] cursor-pointer"
+                              >
+                                {isEditing ? "Cancel" : "Swap"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {editingShowcaseSlot !== null && (
+                        <div className="border-t border-[#252830] pt-2.5">
+                          <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Pick card for Showcase Slot {editingShowcaseSlot + 1}
+                          </div>
+                          <div className="flex gap-2 overflow-x-auto pb-1">
+                            {ownedCards.slice(0, 15).map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  const next = [...showcaseIds];
+                                  next[editingShowcaseSlot] = c.id;
+                                  setShowcaseIds(next);
+                                  setEditingShowcaseSlot(null);
+                                  try {
+                                    localStorage.setItem(
+                                      "profile_showcase_ids",
+                                      JSON.stringify(next)
+                                    );
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                                className="shrink-0 w-14 border border-[#252830] bg-[#15171c] hover:border-[var(--accent)] p-1 text-left cursor-pointer"
+                              >
+                                <img
+                                  src={c.portraitUrl}
+                                  alt={c.name}
+                                  referrerPolicy="no-referrer"
+                                  className="aspect-[3/4] w-full object-cover object-top"
+                                />
+                                <div className="mt-0.5 truncate text-[8px] font-bold text-zinc-200">
+                                  {c.name}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Vault Collection Milestones */}
+                  <div className={`border border-[#252830] bg-[#101216] p-4 space-y-3 ${CUT_SM}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-amber-400" />
+                        <h3 className="font-display text-sm font-black italic uppercase tracking-wider text-white">
+                          Collection Milestones
+                        </h3>
+                      </div>
+                      <span className="text-[11px] font-black tabular-nums text-[var(--accent)]">
+                        {ownedCards.length}
+                        {catalogCount ? `/${catalogCount}` : ""} Owned
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { target: 5, reward: "Starter Collector" },
+                        { target: 10, reward: "Vault Hunter" },
+                        { target: 20, reward: "Elite Curator" },
+                        { target: Math.max(25, catalogCount || 30), reward: "Master Vault" },
+                      ].map((m) => {
+                        const reached = ownedCards.length >= m.target;
+                        const claimed = claimedMilestones.includes(m.target);
+                        return (
+                          <div
+                            key={m.target}
+                            className={`border p-2.5 flex flex-col justify-between gap-2 ${CUT_SM} ${
+                              claimed
+                                ? "border-emerald-500/40 bg-emerald-500/10"
+                                : reached
+                                ? "border-[var(--accent)] bg-[var(--accent)]/10"
+                                : "border-[#252830] bg-[#15171c]"
+                            }`}
+                          >
+                            <div>
+                              <div className="text-[10px] font-black uppercase tracking-wider text-zinc-300">
+                                {m.target} Cards
+                              </div>
+                              <div className="text-[10px] text-[#8e95a2] truncate">
+                                {m.reward}
+                              </div>
+                            </div>
+                            {claimed ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-emerald-400">
+                                <Check className="w-3 h-3" /> Unlocked
+                              </span>
+                            ) : reached ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = [...claimedMilestones, m.target];
+                                  setClaimedMilestones(next);
+                                  playLevelUpChime();
+                      setCelebrateUpgrade(true);
+                                  try {
+                                    localStorage.setItem(
+                                      "vault_claimed_milestones",
+                                      JSON.stringify(next)
+                                    );
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                                className="w-full py-1 bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                              >
+                                Claim Badge
+                              </button>
+                            ) : (
+                              <span className="text-[10px] font-bold tabular-nums text-zinc-500">
+                                {ownedCards.length}/{m.target}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* App & Profile Settings */}
+                  <div className={`border border-[#252830] bg-[#101216] p-4 space-y-4 ${CUT_SM}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <SlidersHorizontal className="w-4 h-4 text-[var(--accent)]" />
+                        <h3 className="font-display text-sm font-black italic uppercase tracking-wider text-white">
+                          Settings
+                        </h3>
+                      </div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#8e95a2]">
+                        Avatar &amp; Home
+                      </span>
+                    </div>
+
+                    {/* Change Avatar */}
+                    {avatars.length > 0 && onSelectAvatar && (
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                          Change Avatar
+                        </div>
+                        <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                          {avatars.map((av) => {
+                            const isOwnedAv =
+                              ownedAvatarIds.length === 0 || ownedAvatarIds.includes(av.id);
+                            const isCurrent = av.id === currentAvatarId;
+                            return (
+                              <button
+                                key={av.id}
+                                type="button"
+                                disabled={!isOwnedAv || savingAvatarId === av.id}
+                                onClick={async () => {
+                                  if (!isOwnedAv || isCurrent) return;
+                                  setSavingAvatarId(av.id);
+                                  try {
+                                    await onSelectAvatar(av.id);
+                                  } finally {
+                                    setSavingAvatarId(null);
+                                  }
+                                }}
+                                title={av.name}
+                                className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 transition ${
+                                  isCurrent
+                                    ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/40"
+                                    : isOwnedAv
+                                    ? "border-[#252830] hover:border-zinc-400 cursor-pointer"
+                                    : "border-[#252830] opacity-40 grayscale cursor-not-allowed"
+                                }`}
+                              >
+                                <img
+                                  src={av.imageUrl}
+                                  alt={av.name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full object-cover object-top"
+                                />
+                                {isCurrent && (
+                                  <span className="absolute bottom-0.5 right-0.5 grid h-4 w-4 place-items-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)]">
+                                    <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                  </span>
+                                )}
+                                {!isOwnedAv && (
+                                  <span className="absolute inset-0 grid place-items-center bg-black/50">
+                                    <Lock className="h-3.5 w-3.5 text-white" />
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bento Background Mode */}
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                        Bento Background
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBentoBgMode("blur");
+                            updateBentoSetting("bento_bg_mode", "blur");
+                          }}
+                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            bentoBgMode === "blur"
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          Blurred Card
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBentoBgMode("gradient");
+                            updateBentoSetting("bento_bg_mode", "gradient");
+                          }}
+                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            bentoBgMode === "gradient"
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          Moving Gradient
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Blur Percentage */}
+                    {bentoBgMode === "blur" && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                          <span>Bento Blur Percentage</span>
+                          <span className="tabular-nums text-[var(--accent)]">{bentoBlurPct}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={bentoBlurPct}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setBentoBlurPct(val);
+                            updateBentoSetting("bento_blur_pct", String(val));
+                          }}
+                          className="w-full accent-[var(--accent)] cursor-pointer"
+                        />
+                      </div>
+                    )}
+
+                    {/* Bento Top Display Mode */}
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                        Bento Top Showcase
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBentoHeroMode("cards");
+                            updateBentoSetting("bento_hero_mode", "cards");
+                          }}
+                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            bentoHeroMode === "cards"
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          Card Stack
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBentoHeroMode("full_image");
+                            updateBentoSetting("bento_hero_mode", "full_image");
+                          }}
+                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            bentoHeroMode === "full_image"
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          Full Image BG
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Sound & Haptics Micro-Feedback */}
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                        Sound &amp; Haptics
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSfxMuted(false);
+                            setFeedbackMuted(false);
+                            playLevelUpChime();
+                          }}
+                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            !sfxMuted
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          On (SFX + Vibrate)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSfxMuted(true);
+                            setFeedbackMuted(true);
+                          }}
+                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            sfxMuted
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          Muted
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Quick Jump to Cards */}
@@ -1045,7 +1654,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                         type="button"
                         onClick={() => setShowMobileFilters((v) => !v)}
                         aria-expanded={showMobileFilters}
-                        className={`lg:hidden h-10 px-3 border flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${FOCUS} ${
+                        className={`h-10 px-3 border flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${FOCUS} ${
                           showMobileFilters || hasActiveFilters
                             ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]"
                             : "border-[#252830] bg-[#101216] text-[#9ca3af]"
@@ -1103,47 +1712,44 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {RARITY_ORDER.map((r) => {
-                        const active = selectedRarities.includes(r);
-                        return (
+                    {showMobileFilters && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {RARITY_ORDER.map((r) => {
+                          const active = selectedRarities.includes(r);
+                          return (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => toggleRarity(r)}
+                              aria-pressed={active}
+                              className={`h-8 px-2.5 border text-[10px] font-black uppercase tracking-[0.16em] flex items-center gap-2 transition cursor-pointer ${FOCUS} ${
+                                active
+                                  ? "border-[var(--accent)] bg-[var(--accent)]/10 text-white"
+                                  : "border-[#252830] bg-[#101216] text-[#8e95a2] hover:text-white"
+                              }`}
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full ${RARITY_CARD_STYLES[r].swatch}`}
+                              />
+                              {r}
+                              <span className="tabular-nums text-[9px] opacity-60">
+                                {rarityCounts[r]}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        {hasActiveFilters && (
                           <button
-                            key={r}
                             type="button"
-                            onClick={() => toggleRarity(r)}
-                            aria-pressed={active}
-                            className={`h-8 px-2.5 border text-[10px] font-black uppercase tracking-[0.16em] flex items-center gap-2 transition cursor-pointer ${FOCUS} ${
-                              active
-                                ? "border-[var(--accent)] bg-[var(--accent)]/10 text-white"
-                                : "border-[#252830] bg-[#101216] text-[#8e95a2] hover:text-white"
-                            }`}
+                            onClick={resetFilters}
+                            className="h-8 px-2 text-[10px] font-black uppercase tracking-[0.18em] text-[var(--accent)] hover:underline cursor-pointer"
                           >
-                            <span
-                              className={`w-2 h-2 rounded-full ${RARITY_CARD_STYLES[r].swatch}`}
-                            />
-                            {r}
-                            <span className="tabular-nums text-[9px] opacity-60">
-                              {rarityCounts[r]}
-                            </span>
+                            Reset
                           </button>
-                        );
-                      })}
+                        )}
 
-                      {hasActiveFilters && (
-                        <button
-                          type="button"
-                          onClick={resetFilters}
-                          className="h-8 px-2 text-[10px] font-black uppercase tracking-[0.18em] text-[var(--accent)] hover:underline cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                      )}
-
-                      <div
-                        className={`${
-                          showMobileFilters ? "grid" : "hidden"
-                        } lg:flex grid-cols-2 gap-2 w-full lg:w-auto lg:ml-auto items-center`}
-                      >
+                        <div className="grid grid-cols-2 gap-2 w-full lg:w-auto lg:ml-auto lg:flex items-center">
                         {allSeries.length > 0 && (
                           <select
                             value={selectedSeries}
@@ -1178,16 +1784,17 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                             ))}
                           </select>
                         )}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Grid */}
-                  <div className="flex-1 min-h-0 lg:overflow-y-auto px-0 md:px-4 py-3 sm:py-4">
+                  <div className="flex-1 min-h-0 lg:overflow-y-auto px-0 md:px-4 pt-3 sm:pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-4">
                     {showScenesView ? (
                       <div className="space-y-4">
                         {allCatalogCards.length === 0 ? (
-                          <div className="mx-3 rounded-2xl border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400">
+                          <div className={`mx-3 border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400 ${CUT_SM}`}>
                             No models available in gallery.
                           </div>
                         ) : (
@@ -1204,23 +1811,8 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                                   (c) => c.cardId === cardItem.id
                                 );
                                 const cardLv = cardItem.cardLevel ?? 1;
-                                const progScenes = progChar?.scenes ?? [];
-                                const rawVideos = Array.from(
-                                  new Set(
-                                    [
-                                      cardItem.winVideoUrl,
-                                      ...(cardItem.winVideoUrls ?? []),
-                                      cardItem.loseVideoUrl,
-                                      ...(cardItem.loseVideoUrls ?? []),
-                                    ].filter(Boolean)
-                                  )
-                                );
-                                const unlockedScenesCount =
-                                  progScenes.length > 0
-                                    ? progScenes.filter((s) => s.unlocked).length
-                                    : rawVideos.filter((_, i) => cardLv >= i + 2).length;
-                                const totalScenesCount =
-                                  progScenes.length > 0 ? progScenes.length : rawVideos.length;
+                                const { unlockedScenesCount, totalScenesCount } =
+                                  buildCardGalleryEntries(cardItem, progChar);
 
                                 return (
                                   <button
@@ -1232,10 +1824,10 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                                       setActiveClipIdx(0);
                                       setGalleryChar(cardItem);
                                     }}
-                                    className={`group relative overflow-hidden rounded-2xl bg-[#101216] text-left transition-all ${
+                                    className={`group relative block w-full overflow-hidden border border-[#252830] bg-[#101216] text-left transition-all ${CUT_SM} ${
                                       isOwned
-                                        ? "cursor-pointer hover:-translate-y-0.5 hover:ring-2 hover:ring-[var(--accent)]"
-                                        : "cursor-not-allowed grayscale opacity-45"
+                                        ? "cursor-pointer hover:-translate-y-0.5 hover:border-[var(--accent)]"
+                                        : "cursor-not-allowed"
                                     }`}
                                   >
                                     <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#15171c]">
@@ -1244,20 +1836,22 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                                         alt={cardItem.name}
                                         referrerPolicy="no-referrer"
                                         className={`h-full w-full object-cover object-top transition duration-300 ${
-                                          isOwned ? "group-hover:scale-105" : ""
+                                          isOwned
+                                            ? "group-hover:scale-105"
+                                            : "grayscale opacity-75"
                                         }`}
                                       />
-                                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+                                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
 
                                       {!isOwned ? (
-                                        <span className="absolute inset-0 grid place-items-center bg-black/35">
-                                          <span className="flex items-center gap-1.5 rounded-full bg-black/80 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-zinc-200">
+                                        <span className="absolute inset-0 grid place-items-center bg-black/20">
+                                          <span className={`flex items-center gap-1.5 border border-[#252830] bg-black/85 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-zinc-200 ${CUT_SM}`}>
                                             <Lock className="h-3.5 w-3.5 text-amber-400" />
                                             Locked
                                           </span>
                                         </span>
                                       ) : (
-                                        <span className="absolute right-2.5 top-2.5 rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-black text-[var(--accent)] backdrop-blur-sm">
+                                        <span className={`absolute right-2 top-2 border border-[#252830] bg-black/75 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--accent)] backdrop-blur-sm ${CUT_SM}`}>
                                           {totalScenesCount > 0
                                             ? `${unlockedScenesCount}/${totalScenesCount} Scenes`
                                             : "Portrait"}
@@ -1265,10 +1859,16 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                                       )}
 
                                       <div className="absolute inset-x-0 bottom-0 p-3">
-                                        <div className="truncate font-display text-sm font-black italic uppercase text-white">
+                                        <div
+                                          style={{ color: "#FFFFFF" }}
+                                          className="truncate font-display text-sm font-black italic uppercase"
+                                        >
                                           {cardItem.name}
                                         </div>
-                                        <div className="mt-0.5 text-[10px] font-bold text-zinc-300">
+                                        <div
+                                          style={{ color: "#D4D4D8" }}
+                                          className="mt-0.5 text-[10px] font-bold"
+                                        >
                                           {isOwned
                                             ? `${cardItem.rarity} · Lv.${cardLv}`
                                             : `${cardItem.rarity} · Own card to unlock`}
@@ -1300,9 +1900,16 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                               <div key={seriesName} className="border border-[#252830] bg-[#101216] p-4 flex flex-col gap-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div>
-                                    <h3 className="font-display text-sm font-black uppercase tracking-wider text-white">
-                                      {seriesName}
-                                    </h3>
+                                    <div className="flex items-center gap-2">
+                                      <h3 className="font-display text-sm font-black uppercase tracking-wider text-white">
+                                        {seriesName}
+                                      </h3>
+                                      {ownedInSet === setCards.length && setCards.length > 0 && (
+                                        <span className="bg-emerald-500/20 border border-emerald-400/50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-emerald-300">
+                                          Complete · +10% Bonus
+                                        </span>
+                                      )}
+                                    </div>
                                     <p className="text-[11px] text-[#9ca3af] tabular-nums">
                                       {ownedInSet} / {setCards.length} collected ({pct}%)
                                     </p>
@@ -1335,12 +1942,15 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                                             decoding="async"
                                             referrerPolicy="no-referrer"
                                             className={`h-full w-full object-cover object-top ${
-                                              isOwned ? "" : "grayscale opacity-25 brightness-50 contrast-125"
+                                              isOwned ? "" : "brightness-0 opacity-45"
                                             }`}
                                           />
                                           {!isOwned && (
-                                            <span className="absolute inset-x-1 top-1/2 -translate-y-1/2 text-center text-[9px] font-black uppercase tracking-widest text-zinc-300 bg-black/75 py-1">
-                                              Missing
+                                            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/35">
+                                              <Lock className="h-4 w-4 text-zinc-400" />
+                                              <span className="text-[9px] font-black uppercase tracking-widest text-zinc-300">
+                                                Missing
+                                              </span>
                                             </span>
                                           )}
                                         </div>
@@ -1575,6 +2185,8 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                           setPopupCard((prev) =>
                             prev ? { ...prev, stars: res.stars } : null
                           );
+                          playLevelUpChime();
+                          setCelebrateUpgrade(true);
                           await onRefreshData?.();
                       api.progression
                         .getScenes()
@@ -1599,6 +2211,22 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               );
             })()}
 
+            {/* Use in Battle quick action */}
+            {ownedCardIdSet.has(popupCard.id) && onUseInBattle && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = popupCard.id;
+                  setPopupCard(null);
+                  onUseInBattle(id);
+                }}
+                className={`w-full h-10 bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-black italic uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer ${CTA_CUT} ${FOCUS}`}
+              >
+                <Swords className="w-4 h-4" />
+                <span>Use in Battle</span>
+              </button>
+            )}
+
             {/* Gold Card Level Upgrade */}
             <div className="border border-[#252830] bg-[#101216] p-3 space-y-2">
               <div className="flex items-center justify-between text-xs">
@@ -1609,6 +2237,27 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                   {(popupCard.unlockedSceneIds ?? []).length} scenes unlocked
                 </span>
               </div>
+              {upgradeSuccessMsg && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = popupCard;
+                    setPopupCard(null);
+                    setUpgradeSuccessMsg(null);
+                    setTab("cards");
+                    setShowSetsView(false);
+                    setShowScenesView(true);
+                    setActiveClipIdx(0);
+                    setGalleryChar(target);
+                  }}
+                  className="w-full border border-emerald-500/60 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-left text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer"
+                >
+                  <span className="truncate">{upgradeSuccessMsg}</span>
+                  <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-emerald-200 underline">
+                    Open Gallery →
+                  </span>
+                </button>
+              )}
               {upgradeCardError && (
                 <div className="text-[11px] text-rose-400">{upgradeCardError}</div>
               )}
@@ -1624,17 +2273,18 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                   onClick={async () => {
                     setUpgradingCardLevel(true);
                     setUpgradeCardError(null);
+                    setUpgradeSuccessMsg(null);
                     try {
                       const res = await api.progression.upgradeCard(
                         popupCard.id,
                         `cupg-${popupCard.id}-${Date.now()}`
                       );
-                      onUserUpdated?.(
-                        res.user,
+                      const msg =
                         res.newlyUnlockedScenes.length > 0
-                          ? `Upgraded ${popupCard.name} to Lv.${res.cardLevel}! Unlocked scene: ${res.newlyUnlockedScenes.map((s) => s.name).join(", ")}`
-                          : `Upgraded ${popupCard.name} to Card Lv.${res.cardLevel} (-${res.goldSpent}G)`
-                      );
+                          ? `Upgraded to Lv.${res.cardLevel}! Unlocked: ${res.newlyUnlockedScenes.map((s) => s.name).join(", ")}`
+                          : `Upgraded to Card Lv.${res.cardLevel} (-${res.goldSpent}G)`;
+                      setUpgradeSuccessMsg(msg);
+                      onUserUpdated?.(res.user, msg);
                       setPopupCard({
                         ...popupCard,
                         cardLevel: res.cardLevel,
@@ -1642,6 +2292,8 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                         nextUpgradeCost: res.nextUpgradeCost,
                         unlockedSceneIds: res.unlockedSceneIds,
                       });
+                      playLevelUpChime();
+                      setCelebrateUpgrade(true);
                       await onRefreshData?.();
                       api.progression
                         .getScenes()
@@ -1953,180 +2605,14 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
         </div>
       )}
 
-      {/* ── Character Model Gallery Modal ── */}
-      {galleryChar && (() => {
-        const progChar = sceneGallery.find((c) => c.cardId === galleryChar.id);
-        const cardLv = galleryChar.cardLevel ?? 1;
-        const progScenes = progChar?.scenes ?? [];
-        const rawVideoUrls = Array.from(
-          new Set(
-            [
-              galleryChar.winVideoUrl,
-              ...(galleryChar.winVideoUrls ?? []),
-              galleryChar.loseVideoUrl,
-              ...(galleryChar.loseVideoUrls ?? []),
-            ].filter((u): u is string => Boolean(u))
-          )
-        );
-
-        type GalleryEntry = {
-          label: string;
-          url: string | null;
-          isVideo: boolean;
-          unlocked: boolean;
-          requiredLevel: number;
-        };
-
-        const sceneEntries: GalleryEntry[] =
-          progScenes.length > 0
-            ? progScenes.map((s) => ({
-                label: s.name,
-                url: s.unlocked ? s.assetUrl : null,
-                isVideo: true,
-                unlocked: Boolean(s.unlocked && s.assetUrl),
-                requiredLevel: s.requiredCardLevel,
-              }))
-            : rawVideoUrls.map((url, idx) => {
-                const req = idx + 2;
-                const unlocked = cardLv >= req;
-                return {
-                  label: `Scene ${idx + 1}`,
-                  url: unlocked ? url : null,
-                  isVideo: true,
-                  unlocked,
-                  requiredLevel: req,
-                };
-              });
-
-        const entries: GalleryEntry[] = [
-          {
-            label: "Portrait",
-            url: galleryChar.portraitUrl,
-            isVideo: false,
-            unlocked: true,
-            requiredLevel: 1,
-          },
-          ...sceneEntries,
-        ];
-        const unlockedEntries = entries.filter((e) => e.unlocked && e.url);
-        const safeIdx = Math.min(activeClipIdx, Math.max(0, unlockedEntries.length - 1));
-        const currentClip = unlockedEntries[safeIdx] ?? unlockedEntries[0];
-
-        return (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
-            onClick={() => setGalleryChar(null)}
-          >
-            <div
-              className="w-full max-w-lg rounded-3xl bg-[#14161c] p-4 text-white space-y-3 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)]">
-                    {galleryChar.rarity} · Card Lv.{cardLv} · {unlockedEntries.length}/{entries.length} Unlocked
-                  </div>
-                  <h3 className="font-display text-lg font-black italic uppercase">
-                    {galleryChar.name}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGalleryChar(null)}
-                  className="h-8 w-8 grid place-items-center rounded-full bg-[#1f222b] text-zinc-300 hover:text-white cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="relative overflow-hidden rounded-2xl bg-black aspect-[3/4] max-h-[54vh] mx-auto flex items-center justify-center">
-                {currentClip?.isVideo && currentClip.url ? (
-                  <video
-                    key={currentClip.url}
-                    src={currentClip.url}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <img
-                    src={currentClip?.url ?? galleryChar.portraitUrl}
-                    alt={galleryChar.name}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover object-top"
-                  />
-                )}
-
-                {unlockedEntries.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveClipIdx(
-                          (safeIdx - 1 + unlockedEntries.length) % unlockedEntries.length
-                        )
-                      }
-                      aria-label="Previous clip"
-                      className="absolute left-2 top-1/2 -translate-y-1/2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveClipIdx((safeIdx + 1) % unlockedEntries.length)
-                      }
-                      aria-label="Next clip"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85 cursor-pointer"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {entries.map((entry, idx) => {
-                  const unlockedIdx = entry.unlocked
-                    ? unlockedEntries.findIndex(
-                        (u) => u.label === entry.label && u.url === entry.url
-                      )
-                    : -1;
-                  const isActive = entry.unlocked && unlockedIdx === safeIdx;
-                  return (
-                    <button
-                      key={`${entry.label}-${idx}`}
-                      type="button"
-                      disabled={!entry.unlocked}
-                      onClick={() => {
-                        if (entry.unlocked && unlockedIdx >= 0) {
-                          setActiveClipIdx(unlockedIdx);
-                        }
-                      }}
-                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase transition ${
-                        !entry.unlocked
-                          ? "bg-[#1a1c23] text-zinc-500 grayscale opacity-60 cursor-not-allowed"
-                          : isActive
-                          ? "bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
-                          : "bg-[#1f222b] text-zinc-200 hover:bg-[#2a2e3a] cursor-pointer"
-                      }`}
-                    >
-                      {!entry.unlocked && <Lock className="h-3 w-3 text-amber-400" />}
-                      <span>{entry.label}</span>
-                      {!entry.unlocked && (
-                        <span className="text-[9px] text-amber-300/90">
-                          Lv.{entry.requiredLevel}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <ConfettiCelebration
+        active={celebrateUpgrade}
+        onComplete={() => setCelebrateUpgrade(false)}
+      />
+      <CardInspect3DModal
+        card={showcaseInspectCard}
+        onClose={() => setShowcaseInspectCard(null)}
+      />
     </main>
   );
 };

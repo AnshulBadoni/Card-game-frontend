@@ -11,7 +11,6 @@ import {
   Store,
   Sun,
   Swords,
-  User,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -104,7 +103,6 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
     { label: "Battle", mobileLabel: "Battle", screen: "battle", icon: Swords },
     { label: "Cards", mobileLabel: "Cards", screen: "collection", icon: Layers },
     { label: "Market", mobileLabel: "Market", screen: "shop", icon: Store },
-    { label: "Profile", mobileLabel: "Profile", screen: "profile", icon: User },
     ...(isAdmin
       ? [{ label: "Extras", mobileLabel: "Extras", screen: "admin" as ActiveScreen, icon: ShieldCheck }]
       : []),

@@ -432,7 +432,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }`;
 
   return (
-    <main className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-app)] text-[var(--text-primary)]">
+    <main className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--bg-app)] text-[var(--text-primary)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="flex min-h-full flex-col">
         {/* Main CODM-style stage */}
         <div className="grid min-h-[210px] flex-1 grid-cols-[clamp(140px,15vw,195px)_minmax(0,1fr)_clamp(230px,26vw,340px)] gap-4 px-4 py-3 portrait:grid-cols-1 sm:px-6">

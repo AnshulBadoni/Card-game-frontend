@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { api, getAuthToken, setAuthToken } from "./api/client";
 import { AuthScreen } from "./components/AuthScreen";
 import { SettingsModal } from "./components/SettingsModal";
@@ -11,16 +11,32 @@ import {
 } from "./utils/theme";
 import { DashboardScreen } from "./components/DashboardScreen";
 import { BentoDashboardScreen } from "./components/BentoDashboardScreen";
-import { ShopScreen } from "./components/ShopScreen";
-import { CollectionScreen } from "./components/CollectionScreen";
-import { StoryScreen } from "./components/StoryScreen";
-import { GangModeScreen } from "./components/gang/GangModeScreen";
-import { AdminPage } from "./components/AdminPage";
-import { SeasonScreen } from "./components/SeasonScreen";
+import { ConfettiCelebration } from "./components/ConfettiCelebration";
 import { InboxModal } from "./components/InboxModal";
 import { EnergyModal } from "./components/EnergyModal";
-import { BattlePage } from "./components/battle/BattlePage";
 import { OnboardingModal } from "./components/OnboardingModal";
+
+const ShopScreen = lazy(() =>
+  import("./components/ShopScreen").then((m) => ({ default: m.ShopScreen }))
+);
+const CollectionScreen = lazy(() =>
+  import("./components/CollectionScreen").then((m) => ({ default: m.CollectionScreen }))
+);
+const StoryScreen = lazy(() =>
+  import("./components/StoryScreen").then((m) => ({ default: m.StoryScreen }))
+);
+const GangModeScreen = lazy(() =>
+  import("./components/gang/GangModeScreen").then((m) => ({ default: m.GangModeScreen }))
+);
+const AdminPage = lazy(() =>
+  import("./components/AdminPage").then((m) => ({ default: m.AdminPage }))
+);
+const SeasonScreen = lazy(() =>
+  import("./components/SeasonScreen").then((m) => ({ default: m.SeasonScreen }))
+);
+const BattlePage = lazy(() =>
+  import("./components/battle/BattlePage").then((m) => ({ default: m.BattlePage }))
+);
 import { BellRing, X } from "lucide-react";
 import type { SeasonData, SeasonEncounter } from "./api/client";
 import {
@@ -35,7 +51,6 @@ import {
   UserProfile,
 } from "./types/game";
 import { TopHudBar } from "./components/TopHudBar";
-import { ProfileScreen } from "./components/ProfileScreen";
 import { resolveMediaUrl } from "./utils/mediaUrl";
 
 const OFFLINE_CACHE_KEY = "acc_offline_game_snapshot_v1";
@@ -90,6 +105,7 @@ export const App: React.FC = () => {
     pathToScreen(window.location.pathname),
   );
   const [openPvpOnBattle, setOpenPvpOnBattle] = useState(false);
+  const [preselectedBattleCardId, setPreselectedBattleCardId] = useState<string | null>(null);
 
   const [cards, setCards] = useState<Performer[]>([]);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
@@ -692,7 +708,9 @@ export const App: React.FC = () => {
       ) : null}
 
       {levelUp && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/85 p-5 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="level-up-title">
+        <>
+          <ConfettiCelebration active />
+          <div className="fixed inset-0 z-[90] grid place-items-center bg-black/85 p-5 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="level-up-title">
           <div className="w-full max-w-md rounded-2xl border border-[var(--accent)]/50 bg-[var(--bg-surface)] p-8 text-center text-[var(--text-primary)] shadow-2xl">
             <div className="text-xs font-black uppercase tracking-[0.3em] text-[var(--accent)]">Account progression</div>
             <h2 id="level-up-title" className="mt-4 text-4xl font-black">LEVEL UP</h2>
@@ -701,6 +719,7 @@ export const App: React.FC = () => {
             <button onClick={() => setLevelUp(null)} className="mt-7 w-full rounded-lg bg-[var(--accent)] px-5 py-3 text-sm font-black text-[var(--accent-fg)]">Continue</button>
           </div>
         </div>
+        </>
       )}
 
       {showInbox && (
@@ -815,6 +834,13 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      <Suspense
+        fallback={
+          <div className="flex-1 min-h-0 grid place-items-center text-xs font-bold uppercase tracking-[0.2em] text-[var(--text-muted)]">
+            Loading…
+          </div>
+        }
+      >
       {screen === "dashboard" ? (
         <DashboardScreen
           key="dashboard"
@@ -861,6 +887,8 @@ export const App: React.FC = () => {
           userEnergy={user.energy ?? 100}
           userMaxEnergy={user.maxEnergy ?? 100}
           winStreak={user.winStreak ?? 0}
+          dailyStreak={user.dailyStreak ?? 0}
+          lastDailyClaimDate={user.lastDailyClaimDate}
           onEnergyClick={() => setShowEnergyModal(true)}
           onOpenPvp={() => {
             setOpenPvpOnBattle(true);
@@ -873,20 +901,6 @@ export const App: React.FC = () => {
           lobbyAvatarUrl={resolveMediaUrl(currentAvatar?.imageUrl) || undefined}
           seasonVillainUrl={seasonVillainUrl}
           seasonVillainName={seasonVillainName}
-        />
-      ) : screen === "profile" ? (
-        <ProfileScreen
-          player={user}
-          avatarUrl={currentAvatar?.imageUrl}
-          ownedCount={ownedCards.length}
-          catalogueCount={cards.length}
-          onOpenCollection={() => navigateTo("collection")}
-          onAvatarUpdated={(nextUser) => {
-            setUser(nextUser);
-            void refreshGameData();
-            showToast("Avatar updated.");
-          }}
-          onBack={() => navigateTo("dashboard")}
         />
       ) : screen === "shop" ? (
         <ShopScreen
@@ -917,6 +931,9 @@ export const App: React.FC = () => {
           playerXpPct={user.xpPct}
           playerShards={user.shards ?? 0}
           winStreak={user.winStreak ?? 0}
+          packPityCounter={user.packPityCounter ?? 0}
+          preselectedCardId={preselectedBattleCardId}
+          onClearPreselectedCard={() => setPreselectedBattleCardId(null)}
           initialBotId={seasonBattleCtx?.botId ?? storyBattleCtx?.botId ?? null}
           initialStoryId={storyBattleCtx?.storyId ?? null}
           initialSeasonId={seasonBattleCtx?.seasonId ?? null}
@@ -1011,12 +1028,23 @@ export const App: React.FC = () => {
       ) : (
         <CollectionScreen
           key="collection"
+          initialTab={screen === "profile" ? "rewards" : "cards"}
           ownedCards={ownedCards}
           allCatalogCards={cards}
+          catalogCount={cards.length}
           wishlistCardIds={user.wishlistCardIds ?? []}
+          level={user.level}
+          exp={user.xpPct ?? 0}
+          expToNext={100}
+          userCoins={user.coins}
+          userStats={user.stats}
           userShards={user.shards ?? 0}
           onUserUpdated={handleUserUpdatedFromBattle}
           onRefreshData={refreshGameData}
+          onUseInBattle={(cardId) => {
+            setPreselectedBattleCardId(cardId);
+            navigateTo("battle");
+          }}
           bots={bots}
           isAdmin={isAdmin}
           onNavigate={navigateTo}
@@ -1046,6 +1074,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      </Suspense>
 {/**
       {!offlineSession && screen !== "gang" && screen !== "dashboard" && (
         <BottomNav

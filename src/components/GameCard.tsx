@@ -1,7 +1,8 @@
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ChevronUp, Heart, Lock, Skull } from "lucide-react";
 import { Performer, PerformerAttributes, Rarity } from "../types/game";
+import { CardInspect3DModal } from "./CardInspect3DModal";
 import { CountryFlag } from "../utils/countryFlag";
 
 export const RARITY_CARD_STYLES: Record<
@@ -61,6 +62,7 @@ interface GameCardProps {
   allowedAttribute?: keyof PerformerAttributes | null;
   interactiveStats?: boolean;
   alwaysShowStats?: boolean;
+  disableHoldInspect?: boolean;
   disabled?: boolean;
   locked?: boolean;
   onClick?: () => void;
@@ -79,6 +81,7 @@ export const GameCard: React.FC<GameCardProps> = ({
   allowedAttribute = null,
   interactiveStats = false,
   alwaysShowStats = false,
+  disableHoldInspect = false,
   disabled = false,
   locked = false,
   onClick,
@@ -86,6 +89,9 @@ export const GameCard: React.FC<GameCardProps> = ({
   className = "",
 }) => {
   const [statsExpanded, setStatsExpanded] = useState(false);
+  const [inspectOpen, setInspectOpen] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const didHoldRef = useRef(false);
   const showStats = interactiveStats || alwaysShowStats || statsExpanded;
   const colors = RARITY_PRINT_COLORS[card.rarity];
   const cardLevel = card.cardLevel ?? 1;
@@ -112,9 +118,9 @@ export const GameCard: React.FC<GameCardProps> = ({
           selected
             ? "border-[#9ca3af]"
             : evoTier === 3
-            ? "border-cyan-400/80 ring-1 ring-inset ring-cyan-400/40"
+            ? "border-cyan-400/90 ring-2 ring-inset ring-cyan-400/45 shadow-[0_0_24px_rgba(34,211,238,0.35)]"
             : evoTier === 2
-            ? "border-amber-400/75"
+            ? "border-amber-400/85 ring-1 ring-inset ring-amber-400/30 shadow-[0_0_18px_rgba(251,191,36,0.22)]"
             : "border-[#292a30]"
         }
         ${
@@ -131,7 +137,40 @@ export const GameCard: React.FC<GameCardProps> = ({
       {onClick && (
         <button
           type="button"
-          onClick={onClick}
+          onPointerDown={() => {
+            if (disableHoldInspect || interactiveStats || locked) return;
+            didHoldRef.current = false;
+            if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = window.setTimeout(() => {
+              didHoldRef.current = true;
+              setInspectOpen(true);
+            }, 260);
+          }}
+          onPointerUp={() => {
+            if (holdTimerRef.current) {
+              window.clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+            }
+          }}
+          onPointerCancel={() => {
+            if (holdTimerRef.current) {
+              window.clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+            }
+          }}
+          onPointerMove={(e) => {
+            if (holdTimerRef.current && (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4)) {
+              window.clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+            }
+          }}
+          onClick={() => {
+            if (didHoldRef.current) {
+              didHoldRef.current = false;
+              return;
+            }
+            onClick();
+          }}
           aria-label={card.name}
           title={card.name}
           className="
@@ -165,6 +204,19 @@ export const GameCard: React.FC<GameCardProps> = ({
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover object-top"
           />
+
+          {evoTier >= 2 && !locked && (
+            <div
+              aria-hidden="true"
+              style={{
+                background:
+                  evoTier === 3
+                    ? "linear-gradient(115deg, transparent 22%, rgba(34,211,238,0.22) 38%, rgba(250,204,21,0.22) 50%, rgba(168,85,247,0.2) 62%, transparent 78%)"
+                    : "linear-gradient(115deg, transparent 28%, rgba(250,204,21,0.18) 48%, rgba(255,255,255,0.16) 54%, transparent 72%)",
+              }}
+              className="pointer-events-none absolute inset-0 z-[5] mix-blend-screen"
+            />
+          )}
 
           {locked && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/45">
@@ -438,6 +490,12 @@ export const GameCard: React.FC<GameCardProps> = ({
           </div>
         )}
       </div>
+      {!disableHoldInspect && (
+        <CardInspect3DModal
+          card={inspectOpen ? card : null}
+          onClose={() => setInspectOpen(false)}
+        />
+      )}
     </div>
   );
 };
