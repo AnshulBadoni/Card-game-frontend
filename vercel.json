@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/tpdb-api/:path*",
+      "destination": "https://api.theporndb.net/:path*"
+    },
+    {
+      "source": "/((?!assets/|api/|tpdb-api/|.*\\..*).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -637,6 +637,13 @@ export const App: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", colorMode === "light" ? "#F4F5F7" : "#000000");
+    }
+  }, [colorMode]);
+
   if (bootstrapping) {
     return (
       <div className="h-screen w-screen bg-[#0b0c0e] text-white flex items-center justify-center text-sm font-semibold">
@@ -673,13 +680,6 @@ export const App: React.FC = () => {
   ) || undefined;
   const seasonVillainName =
     villainEncounter?.name || villainBot?.name || activeSeason?.name || "SEASON VILLAIN";
-
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute("content", colorMode === "light" ? "#F4F5F7" : "#000000");
-    }
-  }, [colorMode]);
 
   return (
     <div

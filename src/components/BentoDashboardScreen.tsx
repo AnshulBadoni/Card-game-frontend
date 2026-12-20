@@ -776,7 +776,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onTouchEnd={() => {
                 isInteractingRef.current = false;
               }}
-              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-12 pt-0 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-12 pt-3 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
                 isAutoSliding ? "snap-none" : "snap-x snap-proximity"
               }`}
             >
