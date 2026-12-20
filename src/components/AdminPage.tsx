@@ -44,6 +44,7 @@ import { GangAdminStudio } from "./admin/GangAdminStudio";
 import { ProgressionAdminStudio } from "./admin/ProgressionAdminStudio";
 import { MediaUrlField } from "./admin/MediaUrlField";
 import { AssetsStudio } from "./admin/AssetsStudio";
+import { EcosystemAdminStudio } from "./admin/EcosystemAdminStudio";
 
 interface AdminPageProps {
   cards: Performer[];
@@ -82,7 +83,7 @@ interface TpdbPerformerResult {
   };
 }
 
-type AdminTab = "cards" | "progression" | "gang" | "stories" | "seasons" | "catalogue" | "bots" | "assets" | "tpdb";
+type AdminTab = "cards" | "progression" | "ecosystem" | "gang" | "stories" | "seasons" | "catalogue" | "bots" | "assets" | "tpdb";
 type CardEditorTab = "core" | "media" | "bio";
 
 const TOKEN_STORAGE_KEY = "acc_tpdb_token";
@@ -105,6 +106,7 @@ const LABEL =
 const ADMIN_TABS: { id: AdminTab; label: string }[] = [
   { id: "cards", label: "Cards & TPDB" },
   { id: "progression", label: "Progression & Economy" },
+  { id: "ecosystem", label: "Analytics & Events" },
   { id: "gang", label: "Gang Mode" },
   { id: "stories", label: "Story Builder" },
   { id: "seasons", label: "Seasons" },
@@ -656,6 +658,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         ) : adminTab === "catalogue" ? (
           <div className="anim-enter-bottom">
             <AvatarPackStudio cards={cards} onToast={onToast} />
+          </div>
+        ) : adminTab === "ecosystem" ? (
+          <div className="anim-enter-bottom">
+            <EcosystemAdminStudio onToast={onToast} />
           </div>
         ) : adminTab === "tpdb" ? (
           <div className="anim-enter-bottom">

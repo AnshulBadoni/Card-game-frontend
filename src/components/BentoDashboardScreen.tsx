@@ -9,10 +9,8 @@ import {
   ChevronRight,
   Clock,
   Globe,
-  MoonStar,
   PackageOpen,
   ShieldAlert,
-  SunMedium,
   Swords,
   Target,
   Users,
@@ -30,6 +28,8 @@ import type {
 import { DailyContractsPanel } from "./DailyContractsPanel";
 import { GameCard } from "./GameCard";
 import { ConfettiCelebration } from "./ConfettiCelebration";
+import { ClaimedRewardPayload, RewardClaimModal } from "./RewardClaimModal";
+import { playLevelUpChime } from "../utils/feedback";
 import { BENTO_SETTINGS_EVENT, loadBentoSettings } from "../utils/bentoSettings";
 
 function useCountUp(target: number, focusTick: number, durationMs = 650): number {
@@ -57,9 +57,9 @@ function useCountUp(target: number, focusTick: number, durationMs = 650): number
 }
 
 const BENTO_CUT =
-  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_16px),calc(100%_-_16px)_100%,0_100%)]";
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_12px),calc(100%_-_12px)_100%,0_100%)]";
 const BTN_CUT =
-  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_10px),calc(100%_-_10px)_100%,0_100%)]";
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_8px),calc(100%_-_8px)_100%,0_100%)]";
 
 export interface BentoDashboardScreenProps {
   cards: Performer[];
@@ -106,12 +106,12 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   winStreak = 0,
   dailyStreak = 0,
   lastDailyClaimDate,
-  lobbyAvatarUrl,
+  lobbyAvatarUrl: _lobbyAvatarUrl,
   onUserUpdated,
   onNavigate,
   onOpenPvp,
   colorMode = "dark",
-  onToggleColorMode,
+  onToggleColorMode: _onToggleColorMode,
   seasonVillainUrl,
   seasonVillainName,
 }) => {
@@ -121,7 +121,10 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   const [justClaimedDaily, setJustClaimedDaily] = useState(false);
   const [claimableList, setClaimableList] = useState<DailyContractItem[]>([]);
   const [claimingTaskId, setClaimingTaskId] = useState<string | null>(null);
+  const [rewardsExpanded, setRewardsExpanded] = useState(false);
+  const [claimingAllTasks, setClaimingAllTasks] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
+  const [claimedModal, setClaimedModal] = useState<ClaimedRewardPayload | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient">(
@@ -198,27 +201,6 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   const isAnimatingScrollRef = useRef(false);
   const isInteractingRef = useRef(false);
   const settleTimerRef = useRef<number | null>(null);
-
-  const closestSet = useMemo(() => {
-    if (cards.length === 0) return null;
-    const bySeries = new Map<string, { owned: number; total: number }>();
-    for (const c of cards) {
-      const key = c.series || "Other";
-      const cur = bySeries.get(key) ?? { owned: 0, total: 0 };
-      cur.total += 1;
-      if (ownedSet.has(c.id)) cur.owned += 1;
-      bySeries.set(key, cur);
-    }
-    let best: { name: string; owned: number; total: number; ratio: number } | null = null;
-    for (const [name, stat] of bySeries.entries()) {
-      if (stat.owned >= stat.total || stat.total < 2) continue;
-      const ratio = stat.owned / stat.total;
-      if (!best || ratio > best.ratio) {
-        best = { name, ...stat, ratio };
-      }
-    }
-    return best;
-  }, [cards, ownedSet]);
 
   useEffect(() => {
     let cancelled = false;
@@ -464,6 +446,13 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       const list = res.assignment.contracts ?? [];
       setClaimableList(list.filter((c) => c.completed && !c.claimed));
       setCelebrate(true);
+      playLevelUpChime();
+      setClaimedModal({
+        title: task.title,
+        subtitle: "Daily Contract Complete",
+        gold: res.reward.gold,
+        exp: res.reward.exp,
+      });
       onUserUpdated?.(
         res.user,
         `Claimed ${task.title}: +${res.reward.gold}G${
@@ -477,6 +466,40 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     }
   };
 
+  const handleClaimAllTasks = async () => {
+    if (claimingAllTasks || claimableList.length === 0) return;
+    setClaimingAllTasks(true);
+    try {
+      let latestUser = null;
+      let totalGold = 0;
+      let totalExp = 0;
+      for (const task of claimableList) {
+        const res = await api.dailyContracts.claimContract(task.id);
+        latestUser = res.user;
+        totalGold += res.reward.gold ?? 0;
+        totalExp += res.reward.exp ?? 0;
+      }
+      setClaimableList([]);
+      setRewardsExpanded(false);
+      setCelebrate(true);
+      playLevelUpChime();
+      setClaimedModal({
+        title: "All Contracts Claimed",
+        subtitle: "Daily objectives reward bundle",
+        gold: totalGold,
+        exp: totalExp,
+      });
+      if (latestUser) {
+        onUserUpdated?.(
+          latestUser,
+          `Claimed all rewards: +${totalGold}G${totalExp ? `, +${totalExp} EXP` : ""}`
+        );
+      }
+    } finally {
+      setClaimingAllTasks(false);
+    }
+  };
+
   const todayIso = new Date().toISOString().slice(0, 10);
   const dailyClaimed = justClaimedDaily || lastDailyClaimDate === todayIso;
 
@@ -487,6 +510,13 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       const res = await api.users.claimDaily();
       setJustClaimedDaily(true);
       setCelebrate(true);
+      playLevelUpChime();
+      setClaimedModal({
+        title: `Day ${Math.max(1, dailyStreak + 1)} Login`,
+        subtitle: "Come back tomorrow for your next streak bonus",
+        gold: res.rewardCoins,
+        shards: res.rewardShards,
+      });
       onUserUpdated?.(
         res.user,
         `Daily Reward Claimed: +${res.rewardCoins}G${
@@ -550,7 +580,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     <main
       ref={mainRef}
       onScroll={handleMainScroll}
-      className={`min-h-0 flex-1 overflow-y-auto touch-pan-y pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8 font-['Space_Grotesk','Plus_Jakarta_Sans',sans-serif] transition-colors duration-200 ${
+      className={`min-h-0 flex-1 overflow-y-auto touch-pan-y lg:-mt-16 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8 font-['Space_Grotesk','Plus_Jakarta_Sans',sans-serif] transition-colors duration-200 ${
         isLight
           ? "bg-[#F4F5F7] text-[#181B20]"
           : "bg-[#000000] text-[#E4E6ED]"
@@ -596,7 +626,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           style={{
             backgroundColor: isLight ? "#E2E8F0" : "#000000",
           }}
-          className="sticky top-0 z-0 h-[568px] w-full overflow-hidden transition-[transform,opacity] duration-100 ease-out will-change-transform origin-top sm:h-[600px]"
+          className="sticky top-0 z-0 h-[572px] w-full overflow-hidden pt-[env(safe-area-inset-top)] lg:pt-14 transition-[transform,opacity] duration-100 ease-out will-change-transform origin-top sm:h-[612px]"
         >
           {/* Top stage backdrop: Full Image mode, Blurred Card mode, or Moving Gradient mode */}
           {bentoHeroMode === "full_image" && topDealCards[activeIndex]?.portraitUrl ? (
@@ -746,7 +776,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onTouchEnd={() => {
                 isInteractingRef.current = false;
               }}
-              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-14 pt-2 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-12 pt-0 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
                 isAutoSliding ? "snap-none" : "snap-x snap-proximity"
               }`}
             >
@@ -818,17 +848,6 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   </button>
                 </div>
               )}
-              {onToggleColorMode && (
-                <button
-                  type="button"
-                  onClick={onToggleColorMode}
-                  aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
-                  style={{ backgroundColor: "rgba(0,0,0,0.68)", color: "#FFFFFF" }}
-                  className="grid h-8 w-8 place-items-center rounded-full backdrop-blur-md cursor-pointer"
-                >
-                  {isLight ? <MoonStar size={14} style={{ color: "#FFFFFF" }} /> : <SunMedium size={14} style={{ color: "#F3C552" }} />}
-                </button>
-              )}
             </div>
           </div>
 
@@ -886,10 +905,10 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             backgroundColor: isLight ? "#F4F5F7" : "#000000",
             color: isLight ? "#141619" : "#F3F4F6",
           }}
-          className="relative z-10 -mt-9 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-3 pb-6 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] lg:px-6 lg:pt-4 lg:pb-6"
+          className="relative z-10 -mt-9 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-2.5 pb-6 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] lg:px-6 lg:pt-4 lg:pb-6"
         >
           {/* Sheet handle */}
-          <div className="mb-3 flex justify-center lg:hidden" aria-hidden="true">
+          <div className="mb-2 flex justify-center lg:hidden" aria-hidden="true">
             <span
               style={{
                 backgroundColor: isLight ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.22)",
@@ -898,75 +917,128 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
-            {/* COMPLETED TASKS READY TO CLAIM (ABOVE DAILY LOGIN) */}
-            {claimableList.map((task) => (
-              <button
-                key={task.id}
-                type="button"
-                disabled={claimingTaskId === task.id}
-                onClick={() => void handleClaimTask(task)}
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-12 lg:gap-3.5">
+            {/* COMPLETED TASKS READY TO CLAIM (COMPACT COMBINED BAR + EXPANDABLE DETAILS) */}
+            {claimableList.length > 0 && (
+              <div
                 style={{
                   backgroundColor: isLight ? "#DCFCE7" : "#0B2414",
                   color: isLight ? "#052E16" : "#DCFCE7",
                   border: isLight ? "1px solid #86EFAC" : "1px solid rgba(74,222,128,0.35)",
                 }}
-                className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-4 text-left lg:col-span-12 cursor-pointer transition-transform duration-150 hover:brightness-105 active:scale-[0.99] ${BENTO_CUT}`}
+                className={`bento-enter col-span-2 lg:col-span-12 ${BENTO_CUT}`}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
+                <div className="flex items-center justify-between gap-2.5 px-3.5 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setRewardsExpanded((v) => !v)}
+                    aria-expanded={rewardsExpanded}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                   >
-                    <Check size={18} strokeWidth={3} />
-                  </span>
-                  <div className="min-w-0">
-                    <div
-                      style={{ color: isLight ? "#15803D" : "#4ADE80" }}
-                      className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    <span
+                      style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg"
                     >
-                      Task Completed · Ready to Claim
+                      <Check size={15} strokeWidth={3} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-black leading-tight">
+                        {claimableList.length}{" "}
+                        {claimableList.length === 1 ? "Reward Ready" : "Rewards Ready"}
+                      </div>
+                      <div
+                        style={{ color: isLight ? "#15803D" : "#4ADE80" }}
+                        className="text-xs font-semibold truncate"
+                      >
+                        {rewardsExpanded ? "Tap to collapse details" : "Tap to view rewards"}
+                      </div>
                     </div>
-                    <div className="mt-0.5 truncate text-sm font-black sm:text-base">
-                      {task.title} (+{task.reward.gold}G{task.reward.exp ? ` · +${task.reward.exp} EXP` : ""})
-                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={claimingAllTasks}
+                    onClick={() => void handleClaimAllTasks()}
+                    style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-black uppercase tracking-wider cursor-pointer disabled:opacity-60 ${BTN_CUT}`}
+                  >
+                    {claimingAllTasks ? "Claiming…" : "Claim All"}
+                  </button>
+                </div>
+
+                {rewardsExpanded && (
+                  <div
+                    style={{
+                      borderTop: isLight
+                        ? "1px solid rgba(22,163,74,0.22)"
+                        : "1px solid rgba(74,222,128,0.2)",
+                    }}
+                    className="divide-y divide-emerald-500/15 px-3.5 py-1.5"
+                  >
+                    {claimableList.map((task) => (
+                      <div
+                        key={task.id}
+                        className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                      >
+                        <span className="min-w-0 truncate font-bold">
+                          {task.title} (+{task.reward.gold}G
+                          {task.reward.exp ? ` · +${task.reward.exp} EXP` : ""})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={claimingTaskId === task.id || claimingAllTasks}
+                          onClick={() => void handleClaimTask(task)}
+                          style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
+                          className="shrink-0 px-2.5 py-1 text-[11px] font-black uppercase cursor-pointer disabled:opacity-60"
+                        >
+                          {claimingTaskId === task.id ? "…" : "Claim"}
+                        </button>
+                      </div>
+                    ))}
                   </div>
+                )}
+              </div>
+            )}
+
+            {/* DAILY LOGIN REWARD — Compact single-row when claimed */}
+            {dailyClaimed ? (
+              <div
+                style={{
+                  backgroundColor: isLight ? "#ECE6D8" : "#1D1A14",
+                  color: isLight ? "#4A453B" : "#D6CBB8",
+                }}
+                className={`col-span-2 lg:col-span-12 flex items-center justify-between gap-3 px-3.5 py-2 ${BENTO_CUT}`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <img
+                    src="/assets/icons/gold.png"
+                    alt=""
+                    className="h-5 w-5 shrink-0 object-contain opacity-80"
+                  />
+                  <span className="truncate text-xs font-bold">
+                    Daily Login · Day {Math.max(1, dailyStreak)} Claimed
+                  </span>
                 </div>
                 <span
-                  style={{ backgroundColor: "#16A34A", color: "#FFFFFF" }}
-                  className={`inline-flex h-9 shrink-0 items-center gap-1 px-3.5 text-[11px] font-black uppercase tracking-wider ${BTN_CUT}`}
+                  style={{
+                    backgroundColor: isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.08)",
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1 px-2.5 py-1 text-[11px] font-black uppercase ${BTN_CUT}`}
                 >
-                  {claimingTaskId === task.id ? "Claiming…" : "Claim"}
+                  <Check size={12} strokeWidth={3} />
+                  <span>Done</span>
                 </span>
-              </button>
-            ))}
-            {/* DAILY LOGIN REWARD — Material 3 Warm Gold Gradient Container */}
+              </div>
+            ) : (
             <button
               type="button"
-              disabled={claimingDaily || dailyClaimed}
+              disabled={claimingDaily}
               onClick={() => void handleClaimDaily()}
               style={{
                 animationDelay: "40ms",
-                background: dailyClaimed
-                  ? isLight
-                    ? "linear-gradient(135deg, #ECE6D8 0%, #DDD5C2 100%)"
-                    : "linear-gradient(135deg, #26221B 0%, #1B1812 100%)"
-                  : isLight
-                  ? "linear-gradient(135deg, #FFDEA6 0%, #F6C86E 100%)"
-                  : "linear-gradient(135deg, #4D3800 0%, #6E5000 100%)",
-                color: dailyClaimed
-                  ? isLight
-                    ? "#4A453B"
-                    : "#D6CBB8"
-                  : isLight
-                  ? "#261900"
-                  : "#FFDF9E",
+                backgroundColor: isLight ? "#F6C86E" : "#4D3800",
+                color: isLight ? "#261900" : "#FFDF9E",
               }}
-              className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-4 text-left lg:col-span-12 transition-transform duration-150 ${BENTO_CUT} ${
-                dailyClaimed
-                  ? "cursor-default"
-                  : "cursor-pointer hover:brightness-[1.03] active:scale-[0.99]"
-              }`}
+              className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-3.5 text-left lg:col-span-12 transition-transform duration-150 cursor-pointer hover:brightness-[1.03] active:scale-[0.99] ${BENTO_CUT}`}
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span
@@ -1051,6 +1123,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 )}
               </span>
             </button>
+            )}
 
             {/* BATTLE CARD — Material 3 Sage-Emerald Gradient Container */}
             <section
@@ -1061,33 +1134,19 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 animationDelay: "90ms",
                 background: isLight
                   ? "linear-gradient(135deg, #BDE3C8 0%, #9ED4AE 100%)"
-                  : "linear-gradient(135deg, #12281C 0%, #1B3B2A 100%)",
-                color: isLight ? "#0B2917" : "#D3EEDB",
+                  : "linear-gradient(135deg, #0D7A8A 0%, #063D4E 100%)",
+                color: isLight ? "#0B2917" : "#FFFFFF",
               }}
-              className={`bento-enter relative col-span-2 flex min-h-[168px] items-center justify-between gap-3 overflow-hidden p-4 lg:col-span-8 lg:min-h-[192px] lg:gap-5 lg:p-6 ${BENTO_CUT}`}
+              className={`bento-enter relative col-span-2 flex min-h-[214px] items-center justify-between gap-3 overflow-hidden p-4 lg:col-span-8 lg:min-h-[242px] lg:gap-5 lg:p-6 ${BENTO_CUT}`}
             >
-              {lobbyAvatarUrl && (
-                <>
-                  <img
-                    src={lobbyAvatarUrl}
-                    alt=""
-                    aria-hidden="true"
-                    referrerPolicy="no-referrer"
-                    className="pointer-events-none absolute bottom-0 right-0 h-[96%] w-auto select-none object-contain object-bottom opacity-90 sm:right-2"
-                  />
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      background: isLight
-                        ? "linear-gradient(to right, #D3EEDB 0%, rgba(211,238,219,0.86) 58%, rgba(211,238,219,0) 100%)"
-                        : "linear-gradient(to right, #1A3526 0%, rgba(26,53,38,0.88) 58%, rgba(26,53,38,0) 100%)",
-                    }}
-                    className="pointer-events-none absolute inset-0"
-                  />
-                </>
-              )}
+              <img
+                src="/assets/temp/651eddcd-7f4e-4693-b418-afec07cd1c59.png"
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-0 h-[102%] w-[40%] select-none object-contain object-bottom sm:right-2 sm:w-[36%]"
+              />
 
-              <div className="relative z-10 flex min-w-0 max-w-[78%] flex-1 flex-col justify-between gap-3.5">
+              <div className="relative z-10 flex min-w-0 max-w-[60%] sm:max-w-[62%] flex-1 flex-col justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
@@ -1095,9 +1154,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                       className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
                     >
                       <img
-                        src="/assets/icons/energy-icon.jpg"
+                        src="/assets/icons/energy.png"
                         alt=""
-                        className="h-4 w-4 rounded-full object-cover"
+                        className="h-5 w-5 shrink-0 object-contain"
                       />
                       {userEnergy}/{userMaxEnergy} Energy
                     </span>
@@ -1135,10 +1194,10 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                       onOpenPvp ? onOpenPvp() : onNavigate("battle")
                     }
                     style={{
-                      backgroundColor: isLight ? "#146C2E" : "#8CE0A8",
-                      color: isLight ? "#FFFFFF" : "#072111",
+                      backgroundColor: isLight ? "#146C2E" : "#EC008C",
+                      color: "#FFFFFF",
                     }}
-                    className={`inline-flex h-10 items-center justify-center gap-2 px-4 text-xs font-black uppercase tracking-wider shadow-sm hover:brightness-105 cursor-pointer transition-transform active:scale-[0.98] ${BTN_CUT}`}
+                    className={`inline-flex h-10 items-center justify-center gap-2 px-4 text-xs font-black uppercase tracking-wider hover:brightness-110 cursor-pointer transition-transform active:scale-[0.98] ${BTN_CUT}`}
                   >
                     <Globe size={14} />
                     <span>Online PvP</span>
@@ -1168,28 +1227,31 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("season")}
               style={{
                 animationDelay: "140ms",
-                backgroundColor: isLight ? "#FFDAD6" : "#411B20",
-                color: isLight ? "#410002" : "#FFDAD6",
+                background: isLight
+                  ? "#FFDAD6"
+                  : "linear-gradient(135deg, #B91C68 0%, #580D34 100%)",
+                color: isLight ? "#410002" : "#FFFFFF",
               }}
-              className={`bento-enter col-span-2 flex items-center justify-between gap-3 p-4 lg:p-5 text-left lg:col-span-4 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[184px] items-center justify-between gap-3 p-4 lg:p-5 text-left lg:col-span-4 lg:min-h-[196px] cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
             >
-              <div className="flex min-w-0 items-center gap-3.5">
-                {seasonVillainUrl ? (
-                  <img
-                    src={seasonVillainUrl}
-                    alt={seasonVillainName ?? "Season Boss"}
-                    referrerPolicy="no-referrer"
-                    className="h-14 w-12 shrink-0 rounded-xl object-cover object-top"
-                  />
-                ) : (
+              {seasonVillainUrl && (
+                <img
+                  src={seasonVillainUrl}
+                  alt={seasonVillainName ?? "Season Boss"}
+                  referrerPolicy="no-referrer"
+                  className="pointer-events-none absolute bottom-0 right-1 h-[104%] w-[44%] select-none object-contain object-bottom"
+                />
+              )}
+              <div className="relative z-10 flex min-w-0 max-w-[58%] items-center gap-3">
+                {!seasonVillainUrl && (
                   <span
                     style={{
                       backgroundColor: isLight ? "#FFB4AB" : "#5C2830",
                       color: isLight ? "#410002" : "#FFDAD6",
                     }}
-                    className="grid h-14 w-12 shrink-0 place-items-center rounded-xl"
+                    className="grid h-20 w-16 shrink-0 place-items-center rounded-xl"
                   >
-                    <ShieldAlert size={18} />
+                    <ShieldAlert size={20} />
                   </span>
                 )}
                 <div className="min-w-0">
@@ -1198,7 +1260,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     className="text-[10px] font-bold uppercase tracking-[0.14em]"
                   >
                     {featuredEvent
-                      ? `Season · ${featuredEvent.timeLeft} left`
+                      ? featuredEvent.timeLeft.toLowerCase().includes("left")
+                        ? `Season · ${featuredEvent.timeLeft}`
+                        : `Season · ${featuredEvent.timeLeft} left`
                       : "Season Event"}
                   </div>
                   <div
@@ -1220,230 +1284,332 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   backgroundColor: isLight ? "#93000A" : "#FFB4AB",
                   color: isLight ? "#FFFFFF" : "#410002",
                 }}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                className="relative z-10 grid h-8 w-8 shrink-0 self-start place-items-center rounded-full"
               >
                 <ArrowUpRight size={15} />
               </span>
             </button>
 
-            {/* YOUR VAULT — Material 3 Lavender Container */}
+            {/* 1. PLAYER PROGRESSION — Full-width Feature Card */}
             <button
               ref={(el) => {
                 scrollAnimRefs.current[3] = el;
               }}
               type="button"
-              onClick={() => onNavigate("collection")}
+              onClick={() => onNavigate("profile")}
               style={{
                 animationDelay: "190ms",
-                backgroundColor: isLight ? "#D9C5FF" : "#231934",
-                color: isLight ? "#21005D" : "#EADDFF",
+                background: isLight
+                  ? "#FFFFFF"
+                  : "linear-gradient(135deg, #272B3A 0%, #141720 100%)",
+                borderColor: isLight ? "#DFE3EC" : "#343A4F",
+                color: isLight ? "#14171F" : "#FFFFFF",
               }}
-              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter relative overflow-hidden col-span-2 lg:col-span-6 flex min-h-[172px] flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
-                  className="text-[10px] font-bold uppercase tracking-[0.14em]"
-                >
-                  Vault
-                </span>
+              <img
+                src="/assets/temp/359ab740-01b0-4fb3-9b4e-781f3d2642a4.png"
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-0 h-[102%] w-[35%] select-none object-contain object-bottom"
+              />
+              <div className="relative z-10 flex max-w-[64%] items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div
+                    style={{ color: isLight ? "#5B6475" : "#8E96A8" }}
+                    className="text-[11px] font-bold uppercase tracking-[0.14em]"
+                  >
+                    Player Progression
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2.5">
+                    <span
+                      style={{ color: isLight ? "#14171F" : "#FFFFFF" }}
+                      className="font-display text-[40px] font-black italic leading-none tracking-tight tabular-nums"
+                    >
+                      Lv.{animLevel}
+                    </span>
+                    <span
+                      style={{ color: isLight ? "#3E4756" : "#C9CED9" }}
+                      className="truncate text-base font-bold leading-none"
+                    >
+                      {playerName}
+                    </span>
+                  </div>
+                </div>
+
                 <span
                   style={{
-                    backgroundColor: isLight ? "#D8C2FF" : "#43345E",
-                    color: isLight ? "#21005D" : "#EADDFF",
+                    backgroundColor: isLight ? "#EEF2F9" : "#1B202C",
+                    borderColor: isLight ? "#D6DEEC" : "#2E3547",
+                    color: isLight ? "#0B57D0" : "#A8C7FA",
                   }}
-                  className="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
+                  className="inline-flex shrink-0 items-center gap-1 border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider"
                 >
-                  RTG {animVaultRating}
+                  <img
+                    src="/assets/icons/exp-icon.jpg"
+                    alt=""
+                    className="h-3.5 w-3.5 rounded-full object-cover"
+                  />
+                  <span>{rankName || "Contender"}</span>
                 </span>
               </div>
 
-              <div className="my-3 lg:my-4">
-                <div
-                  style={{ color: isLight ? "#21005D" : "#FFFFFF" }}
-                  className="text-3xl font-bold leading-none tracking-tight tabular-nums"
-                >
-                  {animOwnedCount}
+              <div className="relative z-10 max-w-[64%]">
+                <div className="mb-1.5 flex items-center justify-between text-xs font-bold">
+                  <span style={{ color: isLight ? "#5B6475" : "#9AA2B2" }}>
+                    Progress to Lv.{level + 1}
+                  </span>
                   <span
-                    style={{ color: isLight ? "#6750A4" : "#B69DF8" }}
-                    className="text-base font-medium"
+                    style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
+                    className="font-black tabular-nums"
                   >
-                    /{cards.length}
+                    {animXp}% EXP
                   </span>
                 </div>
                 <div
-                  style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
-                  className="mt-1 truncate text-xs"
+                  style={{ backgroundColor: isLight ? "#E6EAF2" : "#222632" }}
+                  className="h-3 w-full overflow-hidden rounded-sm"
                 >
-                  {closestSet
-                    ? `${closestSet.owned}/${closestSet.total} in ${closestSet.name}`
-                    : cards.length > 0
-                    ? `${Math.round((ownedCards.length / cards.length) * 100)}% collected`
-                    : "Owned cards"}
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{
+                      width: `${Math.max(2, clampedXp)}%`,
+                      backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
+                    }}
+                  />
                 </div>
               </div>
-
-              <span
-                style={{ color: isLight ? "#21005D" : "#EADDFF" }}
-                className="inline-flex items-center gap-1 text-xs font-semibold"
-              >
-                <Archive size={13} />
-                <span>Open Vault</span>
-                <ChevronRight size={13} />
-              </span>
             </button>
 
-            {/* PLAYER RANK — Material 3 Secondary Blue Container */}
+            {/* 2. VAULT — Compact Purple-Toned Card */}
             <button
               ref={(el) => {
                 scrollAnimRefs.current[4] = el;
               }}
               type="button"
-              onClick={() => onNavigate("profile")}
+              onClick={() => onNavigate("collection")}
               style={{
                 animationDelay: "240ms",
-                backgroundColor: isLight ? "#BED4FA" : "#132033",
-                color: isLight ? "#041E49" : "#D3E3FD",
+                background: isLight
+                  ? "#E4D7FF"
+                  : "linear-gradient(135deg, #5B21B6 0%, #2E1065 100%)",
+                borderColor: isLight ? "#C9B4F8" : "#7C3AED",
+                color: isLight ? "#21005D" : "#FFFFFF",
               }}
-              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
-                  className="text-[10px] font-bold uppercase tracking-[0.14em]"
+                  style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
+                  className="text-[11px] font-black uppercase tracking-[0.14em]"
                 >
-                  {rankName || "Rank"}
+                  Vault
                 </span>
-                <img
-                  src="/assets/icons/trophy-icon.jpg"
-                  alt=""
-                  className="h-5 w-5 rounded-md object-cover"
-                />
-              </div>
-
-              <div className="my-3 lg:my-4">
-                <div className="flex items-baseline justify-between">
-                  <span
-                    style={{ color: isLight ? "#041E49" : "#FFFFFF" }}
-                    className="text-3xl font-bold leading-none tracking-tight tabular-nums"
-                  >
-                    Lv.{animLevel}
-                  </span>
-                  <span
-                    style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
-                  >
-                    <img
-                      src="/assets/icons/exp-icon.jpg"
-                      alt=""
-                      className="h-3.5 w-3.5 rounded-full object-cover"
-                    />
-                    {animXp}%
-                  </span>
-                </div>
-                <div
-                  style={{ color: isLight ? "#1E468A" : "#A8C7FA" }}
-                  className="mt-1 truncate text-xs"
+                <span
+                  style={{
+                    backgroundColor: isLight ? "#D2BEFC" : "#33254B",
+                    color: isLight ? "#21005D" : "#EADDFF",
+                  }}
+                  className="grid h-7 w-7 place-items-center rounded-md"
                 >
-                  {playerName}
-                </div>
+                  <Archive size={15} />
+                </span>
               </div>
 
               <div>
                 <div
-                  style={{ backgroundColor: isLight ? "#B6CEF7" : "#2B405E" }}
-                  className="h-1.5 w-full overflow-hidden rounded-full"
+                  style={{ color: isLight ? "#21005D" : "#FFFFFF" }}
+                  className="font-display text-[34px] font-black leading-none tracking-tight tabular-nums"
                 >
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${clampedXp}%`,
-                      backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
-                    }}
-                  />
+                  {animOwnedCount}
+                  <span
+                    style={{ color: isLight ? "#6750A4" : "#B69DF8" }}
+                    className="ml-0.5 text-base font-bold"
+                  >
+                    /{cards.length}
+                  </span>
                 </div>
-                <div
-                  style={{ color: isLight ? "#1E468A" : "#A8C7FA" }}
-                  className="mt-1.5 text-[11px]"
-                >
-                  {100 - clampedXp}% to Lv.{level + 1}
+                <div className="mt-2">
+                  <div
+                    style={{
+                      backgroundColor: isLight ? "rgba(33,0,93,0.14)" : "rgba(208,188,255,0.18)",
+                    }}
+                    className="h-1.5 w-full overflow-hidden rounded-sm"
+                  >
+                    <div
+                      className="h-full transition-all duration-500"
+                      style={{
+                        width: `${cards.length > 0 ? Math.max(3, Math.round((ownedCards.length / cards.length) * 100)) : 0}%`,
+                        backgroundColor: isLight ? "#4F378B" : "#D0BCFF",
+                      }}
+                    />
+                  </div>
+                  <div
+                    style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
+                    className="mt-1 text-xs font-semibold tabular-nums"
+                  >
+                    {cards.length > 0
+                      ? `${Math.round((ownedCards.length / cards.length) * 100)}% complete`
+                      : "0% complete"}
+                  </div>
                 </div>
               </div>
+
+              <span
+                style={{ color: isLight ? "#21005D" : "#EADDFF" }}
+                className="inline-flex items-center gap-1 text-xs font-bold"
+              >
+                <span>Open Vault</span>
+                <ChevronRight size={14} />
+              </span>
             </button>
 
-            {/* BOOSTER PACKS — Material 3 Tertiary Gold Container */}
+            {/* 3. COMPETITIVE RANK — Compact Blue-Toned Card */}
             <button
               ref={(el) => {
                 scrollAnimRefs.current[5] = el;
               }}
               type="button"
+              onClick={() => onNavigate("battle")}
+              style={{
+                animationDelay: "265ms",
+                background: isLight
+                  ? "#D1E2FC"
+                  : "linear-gradient(135deg, #1D4ED8 0%, #0F2557 100%)",
+                borderColor: isLight ? "#ABC7F5" : "#3B82F6",
+                color: isLight ? "#041E49" : "#FFFFFF",
+              }}
+              className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
+                  className="text-[11px] font-black uppercase tracking-[0.14em]"
+                >
+                  Rank
+                </span>
+                <img
+                  src="/assets/icons/trophy-icon.jpg"
+                  alt=""
+                  className="h-7 w-7 rounded-md border border-white/10 object-cover"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-baseline gap-1.5">
+                  <span
+                    style={{ color: isLight ? "#041E49" : "#FFFFFF" }}
+                    className="font-display text-[34px] font-black leading-none tracking-tight tabular-nums"
+                  >
+                    {animVaultRating}
+                  </span>
+                  <span
+                    style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
+                    className="text-xs font-black uppercase tracking-wider"
+                  >
+                    RTG
+                  </span>
+                </div>
+                <div
+                  style={{
+                    backgroundColor: isLight ? "rgba(11,87,208,0.12)" : "rgba(168,199,250,0.12)",
+                    color: isLight ? "#0B57D0" : "#A8C7FA",
+                  }}
+                  className="mt-2 inline-block max-w-full truncate px-2 py-0.5 text-xs font-bold"
+                >
+                  {rankName || "Contender"}
+                </div>
+              </div>
+
+              <span
+                style={{ color: isLight ? "#041E49" : "#D3E3FD" }}
+                className="inline-flex items-center gap-1 text-xs font-bold"
+              >
+                <span>
+                  {winStreak > 0 ? `${winStreak}W Streak` : "Ranked Arena"}
+                </span>
+                <ChevronRight size={14} />
+              </span>
+            </button>
+
+            {/* 4. BOOSTER PACKS — Solid Gold Container */}
+            <button
+              ref={(el) => {
+                scrollAnimRefs.current[6] = el;
+              }}
+              type="button"
               onClick={() => onNavigate("shop")}
               style={{
                 animationDelay: "290ms",
-                backgroundColor: isLight ? "#E9C35C" : "#302306",
-                color: isLight ? "#241A00" : "#FFE08A",
+                background: isLight
+                  ? "#E9C35C"
+                  : "linear-gradient(135deg, #D97706 0%, #78350F 100%)",
+                borderColor: isLight ? "#CFA53A" : "#F59E0B",
+                color: isLight ? "#241A00" : "#FFFFFF",
               }}
-              className={`bento-enter relative overflow-hidden col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
             >
-              <img
-                src="/assets/packs/pack-epic.jpg"
-                alt=""
-                aria-hidden="true"
-                className={`pointer-events-none absolute -right-4 -bottom-2 h-24 w-28 object-cover opacity-20 mix-blend-luminosity ${
-                  isLight ? "opacity-15" : "opacity-25"
-                }`}
-              />
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 lg:gap-2">
+                <div className="flex items-center gap-1.5">
                   <PackageOpen size={15} style={{ color: isLight ? "#241A00" : "#FFE08A" }} />
                   <span
                     style={{ color: isLight ? "#4A3600" : "#F6D57A" }}
-                    className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    className="text-[11px] font-black uppercase tracking-[0.14em]"
                   >
                     Packs
                   </span>
                 </div>
-                {heldPacksCount > 0 && (
+                {heldPacksCount > 0 ? (
                   <span
                     style={{
                       backgroundColor: isLight ? "#241A00" : "#FFE08A",
                       color: isLight ? "#F6D57A" : "#241A00",
                     }}
-                    className="rounded-full px-2 py-0.5 text-[10px] font-black animate-pulse"
+                    className="px-2 py-0.5 text-[11px] font-black uppercase"
                   >
                     Open {heldPacksCount}
                   </span>
+                ) : (
+                  <img
+                    src="/assets/packs/pack-epic.jpg"
+                    alt=""
+                    className="h-7 w-10 rounded-sm border border-amber-400/35 object-cover"
+                  />
                 )}
               </div>
 
-              <div className="my-2.5 lg:my-3 flex flex-wrap items-center gap-1">
+              <div className="space-y-1">
                 {packs.length > 0 ? (
                   packs.slice(0, 2).map((p) => (
-                    <span
+                    <div
                       key={p.id}
-                      style={{
-                        backgroundColor: isLight ? "rgba(36,26,0,0.12)" : "rgba(255,224,138,0.14)",
-                        color: isLight ? "#241A00" : "#FFE08A",
-                      }}
-                      className="rounded-full px-2 py-0.5 text-[10px] lg:text-[11px] font-bold"
+                      className="flex items-center justify-between text-xs font-bold"
                     >
-                      {p.tier} · {p.price}G
-                    </span>
+                      <span style={{ color: isLight ? "#3B2B00" : "#FFE08A" }}>
+                        {p.tier}
+                      </span>
+                      <span
+                        style={{ color: isLight ? "#241A00" : "#F6D57A" }}
+                        className="tabular-nums font-black"
+                      >
+                        {p.price}G
+                      </span>
+                    </div>
                   ))
                 ) : (
-                  <span
+                  <div
                     style={{ color: isLight ? "#4A3600" : "#F6D57A" }}
-                    className="text-[11px] lg:text-xs font-bold"
+                    className="text-xs font-bold"
                   >
                     Browse packs in Market
-                  </span>
+                  </div>
                 )}
               </div>
 
               <div>
-                <div className="mb-1 flex items-center justify-between text-[10px] lg:text-[11px]">
+                <div className="mb-1 flex items-center justify-between text-xs">
                   <span style={{ color: isLight ? "#4A3600" : "#F6D57A" }} className="font-bold">
-                    Pity
+                    Epic Pity
                   </span>
                   <span style={{ color: isLight ? "#241A00" : "#FFE08A" }} className="font-black tabular-nums">
                     {animPity}/{pityTarget}
@@ -1453,88 +1619,105 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   style={{
                     backgroundColor: isLight ? "rgba(36,26,0,0.18)" : "rgba(255,224,138,0.2)",
                   }}
-                  className="h-2 w-full overflow-hidden rounded-full"
+                  className="h-2.5 w-full overflow-hidden rounded-sm"
                 >
                   <div
                     style={{
-                      width: `${pityPct}%`,
+                      width: `${Math.max(4, pityPct)}%`,
                       backgroundColor: isLight ? "#241A00" : "#FFE08A",
                     }}
-                    className="h-full rounded-full transition-all duration-500"
+                    className="h-full transition-all duration-500"
                   />
                 </div>
               </div>
             </button>
 
-            {/* DAILY CONTRACTS — Material 3 Olive-Mint Container */}
+            {/* 5. DAILY CONTRACTS — Solid Olive-Mint Container */}
             <button
               ref={(el) => {
-                scrollAnimRefs.current[6] = el;
+                scrollAnimRefs.current[7] = el;
               }}
               type="button"
               onClick={() => setContractsOpen(true)}
               style={{
                 animationDelay: "340ms",
-                backgroundColor: isLight ? "#C9E8AC" : "#172514",
-                color: isLight ? "#122106" : "#D7F5BE",
+                background: isLight
+                  ? "#C9E8AC"
+                  : "linear-gradient(135deg, #15803D 0%, #064E3B 100%)",
+                borderColor: isLight ? "#A7CF82" : "#22C55E",
+                color: isLight ? "#122106" : "#FFFFFF",
               }}
-              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-3 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 lg:gap-2">
-                  <Target size={14} style={{ color: isLight ? "#354E1F" : "#B8EA8F" }} />
+                <div className="flex items-center gap-1.5">
+                  <Target size={15} style={{ color: isLight ? "#2A4714" : "#B8EA8F" }} />
                   <span
-                    style={{ color: isLight ? "#5C626E" : "#A2A8B5" }}
-                    className="text-[10px] font-bold uppercase tracking-[0.12em] lg:tracking-[0.14em]"
+                    style={{ color: isLight ? "#2A4714" : "#B8EA8F" }}
+                    className="text-[11px] font-black uppercase tracking-[0.12em]"
                   >
                     Contracts
                   </span>
                 </div>
-                {contractSummary && (
+                {contractSummary && contractSummary.claimable > 0 ? (
                   <span
-                    style={{ color: isLight ? "#5C626E" : "#A2A8B5" }}
-                    className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: isLight ? "#2A4714" : "#A7F394",
+                      color: isLight ? "#FFFFFF" : "#0D1A0B",
+                    }}
+                    className="px-2 py-0.5 text-[11px] font-black uppercase"
+                  >
+                    {contractSummary.claimable} Ready
+                  </span>
+                ) : contractSummary ? (
+                  <span
+                    style={{ color: isLight ? "#354E1F" : "#97BD83" }}
+                    className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
                   >
                     <Clock size={11} />
                     {contractSummary.resetIn}
                   </span>
-                )}
+                ) : null}
               </div>
 
-              <div className="my-2 lg:my-2.5">
+              <div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <div
-                    style={{ color: isLight ? "#141619" : "#FFFFFF" }}
-                    className="text-sm lg:text-base font-bold"
+                  <span
+                    style={{ color: isLight ? "#122106" : "#FFFFFF" }}
+                    className="text-sm font-black"
                   >
                     {contractSummary && contractSummary.claimable > 0
-                      ? `${contractSummary.claimable} Ready`
-                      : "Today's Goal"}
-                  </div>
+                      ? "Claim Reward"
+                      : totalContracts > 0 && doneContracts >= totalContracts
+                      ? "All Complete"
+                      : "In Progress"}
+                  </span>
                   <span
-                    style={{ color: isLight ? "#D24B30" : "#A7F394" }}
-                    className="text-xs lg:text-sm font-bold tabular-nums shrink-0"
+                    style={{ color: isLight ? "#2A4714" : "#A7F394" }}
+                    className="text-sm font-black tabular-nums shrink-0"
                   >
                     {animDoneContracts}/{totalContracts || "—"}
                   </span>
                 </div>
                 <p
-                  style={{ color: isLight ? "#5C626E" : "#A2A8B5" }}
-                  className="mt-1 line-clamp-2 text-[11px] leading-snug"
+                  style={{ color: isLight ? "#2D4B16" : "#B5D4A6" }}
+                  className="mt-1 line-clamp-2 text-xs leading-snug font-medium"
                 >
                   {contractSummary?.nextTask || "Tap to view daily objectives"}
                 </p>
               </div>
 
               <div
-                style={{ backgroundColor: isLight ? "#E6E8EC" : "#2D313B" }}
-                className="h-2 w-full overflow-hidden rounded-full"
+                style={{
+                  backgroundColor: isLight ? "rgba(18,33,6,0.16)" : "rgba(167,243,148,0.18)",
+                }}
+                className="h-2.5 w-full overflow-hidden rounded-sm"
               >
                 <div
-                  className="h-full rounded-full transition-all duration-500"
+                  className="h-full transition-all duration-500"
                   style={{
-                    width: `${contractPct}%`,
-                    backgroundColor: isLight ? "#D24B30" : "#A7F394",
+                    width: `${Math.max(4, contractPct)}%`,
+                    backgroundColor: isLight ? "#2A4714" : "#A7F394",
                   }}
                 />
               </div>
@@ -1549,12 +1732,20 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("gang")}
               style={{
                 animationDelay: "390ms",
-                backgroundColor: isLight ? "#F2C6CC" : "#2E1318",
-                color: isLight ? "#3B0912" : "#F8D2D7",
+                background: isLight
+                  ? "#F2C6CC"
+                  : "linear-gradient(135deg, #BE123C 0%, #5E0A21 100%)",
+                color: isLight ? "#3B0912" : "#FFFFFF",
               }}
-              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[158px] flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <img
+                src="/assets/temp/451710e2-f607-4433-bead-6907c17c49ff.png"
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-1 h-[102%] w-[34%] select-none object-contain object-bottom"
+              />
+              <div className="relative z-10 flex max-w-[64%] items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Users size={15} style={{ color: isLight ? "#7A1626" : "#F2A0AC" }} />
                   <span
@@ -1564,10 +1755,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     Gang Mode
                   </span>
                 </div>
-                <ArrowUpRight size={14} style={{ color: isLight ? "#7A1626" : "#F2A0AC" }} />
               </div>
 
-              <div className="my-2.5 lg:my-3">
+              <div className="relative z-10 my-2 max-w-[64%] lg:my-2.5">
                 <div
                   style={{ color: isLight ? "#3B0912" : "#FFFFFF" }}
                   className="text-base lg:text-lg font-black leading-tight"
@@ -1600,12 +1790,20 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("stories")}
               style={{
                 animationDelay: "440ms",
-                backgroundColor: isLight ? "#B7E2DF" : "#102826",
-                color: isLight ? "#062A28" : "#C9F2EE",
+                background: isLight
+                  ? "#B7E2DF"
+                  : "linear-gradient(135deg, #0F766E 0%, #083B38 100%)",
+                color: isLight ? "#062A28" : "#FFFFFF",
               }}
-              className={`bento-enter col-span-1 flex flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
+              className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[158px] flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <img
+                src="/assets/temp/fade90b8-5fe4-4e2c-ba44-75d6154c568a.png"
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-1 h-[102%] w-[34%] select-none object-contain object-bottom"
+              />
+              <div className="relative z-10 flex max-w-[64%] items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <BookOpen size={15} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
                   <span
@@ -1615,10 +1813,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     Story Mode
                   </span>
                 </div>
-                <ArrowUpRight size={14} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
               </div>
 
-              <div className="my-2.5 lg:my-3">
+              <div className="relative z-10 my-2 max-w-[64%] lg:my-2.5">
                 <div
                   style={{ color: isLight ? "#062A28" : "#FFFFFF" }}
                   className="text-base lg:text-lg font-black leading-tight"
@@ -1686,6 +1883,10 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       <ConfettiCelebration
         active={celebrate}
         onComplete={() => setCelebrate(false)}
+      />
+      <RewardClaimModal
+        reward={claimedModal}
+        onClose={() => setClaimedModal(null)}
       />
     </main>
   );

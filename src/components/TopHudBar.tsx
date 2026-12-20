@@ -11,7 +11,6 @@ import {
   Store,
   Sun,
   Swords,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { ActiveScreen, UserProfile } from "../types/game";
@@ -111,7 +110,13 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
   return (
     <>
       {/* ===== TOP HUD - desktop only (removed on mobile) ===== */}
-      <header className="sticky top-0 z-30 hidden lg:flex h-14 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-[var(--text-primary)] sm:gap-3 sm:px-5">
+      <header
+        className={`z-30 hidden lg:flex h-14 w-full shrink-0 items-center justify-between gap-2 border-b px-3 text-[var(--text-primary)] sm:gap-3 sm:px-5 ${
+          activeScreen === "bento"
+            ? "lg:fixed lg:top-0 lg:inset-x-0 border-white/10 bg-black/45 backdrop-blur-md text-white"
+            : "sticky top-0 border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+        }`}
+      >
         {/* Left: player */}
         <button
           type="button"
@@ -136,7 +141,8 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
             <span className="max-w-[90px] truncate font-display text-[15px] font-semibold uppercase italic leading-none xs:max-w-[120px] sm:max-w-[140px] sm:text-[19px] 2xl:max-w-[220px]">
               {displayName}
             </span>
-            <span className="shrink-0 bg-[var(--bg-hover)] px-1.5 py-px font-display text-[10px] font-bold sm:px-2 sm:text-[12px] [clip-path:polygon(3px_0,100%_0,calc(100%-3px)_100%,0_100%)]">
+            <span className="shrink-0 inline-flex items-center gap-1 bg-[var(--bg-hover)] px-1.5 py-px font-display text-[10px] font-bold sm:px-2 sm:text-[12px] [clip-path:polygon(3px_0,100%_0,calc(100%-3px)_100%,0_100%)]">
+              <img src="/assets/icons/exp-icon.jpg" alt="" className="h-3 w-3 rounded-full object-cover" />
               LV {player.level}
             </span>
           </span>
@@ -184,9 +190,11 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
             aria-label={`${userEnergy} of ${userMaxEnergy} energy`}
             className={`flex items-center gap-1 px-1 cursor-pointer hover:opacity-80 sm:gap-1.5 sm:px-2 ${focus}`}
           >
-            <span className="grid h-5 w-5 shrink-0 place-items-center bg-[#fef3c7] text-[#b45309]">
-              <Zap className="h-3.5 w-3.5" />
-            </span>
+            <img
+              src="/assets/icons/energy.png"
+              alt=""
+              className="h-5 w-5 shrink-0 object-contain"
+            />
             <span className="font-display text-[14px] font-semibold tabular-nums leading-none sm:text-[18px]">
               {userEnergy}/{userMaxEnergy}
             </span>
@@ -208,7 +216,11 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
             aria-label={`${userShards} shards`}
             className="hidden items-center gap-1.5 px-2 md:flex"
           >
-            <span className="h-2.5 w-2.5 rotate-45 bg-[#4e79b9]" />
+            <img
+              src="/assets/icons/shard.png"
+              alt=""
+              className="h-5 w-5 shrink-0 object-contain"
+            />
             <span className="font-display text-[18px] font-semibold tabular-nums leading-none">
               {userShards}
             </span>
@@ -293,7 +305,11 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
                 className="absolute right-0 top-[calc(100%+6px)] z-50 w-52 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 shadow-xl"
               >
                 <div className="flex items-center gap-2.5 px-3 py-2.5 text-[13px] font-semibold uppercase">
-                  <span className="h-2.5 w-2.5 rotate-45 bg-[#4e79b9]" />
+                  <img
+              src="/assets/icons/shard.png"
+              alt=""
+              className="h-5 w-5 shrink-0 object-contain"
+            />
                   {userShards} Shards
                 </div>
                 <button

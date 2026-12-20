@@ -434,7 +434,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
     <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y bg-transparent text-white">
       <div className="max-w-[1440px] w-full mx-auto px-0 md:px-6 pt-3 md:pt-4 pb-28 sm:pb-24 flex flex-col gap-3 md:gap-4">
         {/* ── Header Bar (matches Dashboard & Profile) ── */}
-        <header className="anim-enter-top px-3 md:px-0 flex items-center justify-between gap-2 md:gap-3">
+        <header className="anim-enter-top px-3 pt-[env(safe-area-inset-top)] md:px-0 lg:pt-0 flex items-center justify-between gap-2 md:gap-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <h1 className="truncate font-display text-base sm:text-2xl font-black italic uppercase tracking-tight">
               Transfer Market
@@ -744,7 +744,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                       );
                     }}
                   />
-                  <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3 content-start">
+                  <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4 content-start">
                     {filteredCards.slice(0, visibleCount).map((card) => {
                     const isSelected = selectedCard?.id === card.id;
                     const isOwned = ownedIds.includes(card.id);

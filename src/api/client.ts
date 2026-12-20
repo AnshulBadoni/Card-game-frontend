@@ -129,6 +129,8 @@ export interface BackendBattleState {
   rewardCoins?: number;
   rewardExp?: number;
   rewardShards?: number;
+  stakeCoins?: number;
+  stakePayoutCoins?: number;
   deckPower?: number;
   recommendedPower?: number;
   endStoryDialogue?: string;
@@ -156,6 +158,30 @@ export interface PvpRoundResult {
   typeAdvantage?: "player" | "opponent" | "none";
   debuffAppliedTo?: "player" | "opponent" | null;
   modifier?: RoundModifier;
+  winnerVideoUrl?: string | null;
+  playerHpAfter?: number;
+  opponentHpAfter?: number;
+}
+
+import type { ActiveSynergy, DeckSynergyResult, SynergyRulesInput } from "../utils/synergyEngine";
+
+export type DeckMode = "general" | "quick_duel" | "best_of_five" | "team" | "survival";
+
+export interface DeckRulesConfig {
+  maxDecksPerPlayer: number;
+  modes: Record<DeckMode, { minCards: number; maxCards: number }>;
+}
+
+export interface SavedDeckItem {
+  id: string;
+  name: string;
+  mode: DeckMode;
+  cardIds: string[];
+  isDefault: boolean;
+  valid: boolean;
+  issues: string[];
+  synergy: DeckSynergyResult;
+  updatedAt: string;
 }
 
 export interface PvpMatchState {
@@ -194,6 +220,7 @@ export interface PvpMatchState {
   forfeitedBy?: "player" | "opponent";
   rewardCoins: number;
   rewardExp: number;
+  playerSynergies?: ActiveSynergy[];
   latestRoundResult: PvpRoundResult | null;
   opponentJoined: boolean;
 }
@@ -289,6 +316,18 @@ export const api = {
 
   inbox: {
     adminBroadcast: (body: { title: string; message: string; gifUrl?: string }) => request<{ sent: number }>("/inbox/admin/broadcast", { method: "POST", body: JSON.stringify(body) }),
+    adminGift: (body: {
+      targetType: "all" | "user";
+      targetQuery?: string;
+      title: string;
+      message: string;
+      gifUrl?: string;
+      gold?: number;
+      shards?: number;
+      exp?: number;
+      cardId?: string;
+      cardQuantity?: number;
+    }) => request<{ sent: number }>("/inbox/admin/gift", { method: "POST", body: JSON.stringify(body) }),
     list: () => request<{ notifications: InboxItem[]; unreadCount: number }>("/inbox"),
     markRead: (id: string) => request<{ updated: boolean }>(`/inbox/${id}/read`, { method: "PATCH" }),
     claim: (id: string) => request<{ claimed: boolean; user: UserProfile; notification: InboxItem }>(`/inbox/${id}/claim`, { method: "POST" }),
@@ -409,10 +448,15 @@ export const api = {
       storyId?: string;
       seasonId?: string;
       seasonEncounterId?: string;
+      stakeCoins?: number;
     }) =>
       request<{ battle: BackendBattleState }>("/battles/start", {
         method: "POST",
         body: JSON.stringify(body),
+      }),
+    forfeit: (battleId: string) =>
+      request<{ ok: boolean; user?: UserProfile }>(`/battles/${battleId}/forfeit`, {
+        method: "POST",
       }),
     play: (
       battleId: string,
@@ -467,23 +511,25 @@ export const api = {
   },
 
   pvp: {
-    quickMatch: (body: { mode: PvpBattleMode; playerCardIds?: string[] }) =>
+    quickMatch: (body: { mode: PvpBattleMode; playerCardIds?: string[]; stakeCoins?: number }) =>
       request<{ match: PvpMatchState }>("/pvp/quick-match", {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    createRoom: (body: { mode: PvpBattleMode; playerCardIds?: string[] }) =>
+    createRoom: (body: { mode: PvpBattleMode; playerCardIds?: string[]; stakeCoins?: number }) =>
       request<{ match: PvpMatchState }>("/pvp/room/create", {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    joinRoom: (body: { roomCode: string; playerCardIds?: string[] }) =>
+    joinRoom: (body: { roomCode: string; playerCardIds?: string[]; stakeCoins?: number }) =>
       request<{ match: PvpMatchState }>("/pvp/room/join", {
         method: "POST",
         body: JSON.stringify(body),
       }),
     get: (matchId: string) =>
       request<{ match: PvpMatchState; user?: UserProfile }>(`/pvp/${matchId}`),
+    active: () =>
+      request<{ match: PvpMatchState | null }>("/pvp/active"),
     play: (
       matchId: string,
       body: {
@@ -491,6 +537,7 @@ export const api = {
         attribute?: keyof PerformerAttributes;
         useAbility?: boolean;
         doubleDown?: boolean;
+        idempotencyKey?: string;
       }
     ) =>
       request<{ match: PvpMatchState; user?: UserProfile }>(`/pvp/${matchId}/play`, {
@@ -501,6 +548,228 @@ export const api = {
       request<{ match: PvpMatchState; user?: UserProfile }>(`/pvp/${matchId}/cancel`, {
         method: "POST",
       }),
+  },
+
+  decks: {
+    list: () =>
+      request<{
+        decks: SavedDeckItem[];
+        deckRules: DeckRulesConfig;
+        synergyRules: SynergyRulesInput;
+      }>("/decks"),
+    create: (body: { name: string; mode: DeckMode; cardIds: string[]; isDefault?: boolean }) =>
+      request<{ deck: SavedDeckItem }>("/decks", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    update: (
+      deckId: string,
+      body: { name?: string; mode?: DeckMode; cardIds?: string[]; isDefault?: boolean }
+    ) =>
+      request<{ deck: SavedDeckItem }>(`/decks/${deckId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    setDefault: (deckId: string) =>
+      request<{ deck: SavedDeckItem }>(`/decks/${deckId}/default`, {
+        method: "POST",
+      }),
+    remove: (deckId: string) =>
+      request<{ ok: boolean }>(`/decks/${deckId}`, {
+        method: "DELETE",
+      }),
+  },
+
+  ranked: {
+    me: () =>
+      request<{
+        rating: number;
+        peakRating: number;
+        rankPosition: number;
+        division: { id: string; name: string; minRating: number; color: string; seasonRewardCoins: number; seasonRewardShards: number };
+        nextDivision: { id: string; name: string; minRating: number; color: string } | null;
+        progressPct: number;
+        divisions: { id: string; name: string; minRating: number; color: string; seasonRewardCoins: number; seasonRewardShards: number }[];
+        stats: { wins: number; losses: number; battlesPlayed: number };
+        winStreak: number;
+        bestWinStreak: number;
+        tournamentWins: number;
+      }>("/ranked/me"),
+    leaderboard: (params?: { scope?: string; page?: number; limit?: number; search?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.scope) qs.set("scope", params.scope);
+      if (params?.page) qs.set("page", String(params.page));
+      if (params?.limit) qs.set("limit", String(params.limit));
+      if (params?.search) qs.set("search", params.search);
+      return request<{
+        scope: string;
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+        entries: {
+          rank: number;
+          userId: string;
+          username: string;
+          level: number;
+          rating: number;
+          peakRating: number;
+          division: string;
+          divisionColor: string;
+          wins: number;
+          losses: number;
+          battlesPlayed: number;
+          winRate: number;
+          tournamentWins: number;
+          avatarUrl: string;
+          profilePublic: boolean;
+        }[];
+      }>(`/ranked/leaderboard?${qs.toString()}`);
+    },
+    history: (limit = 25) =>
+      request<{
+        history: {
+          id: string;
+          kind: "pve" | "pvp";
+          mode: string;
+          opponentName: string;
+          opponentSub: string;
+          result: "win" | "loss" | "draw";
+          playerScore: number;
+          opponentScore: number;
+          roundsCount: number;
+          ratingDelta: number;
+          rewardCoins: number;
+          rewardExp: number;
+          date: string;
+        }[];
+      }>(`/ranked/history?limit=${limit}`),
+  },
+
+  tournaments: {
+    list: () => request<{ tournaments: any[] }>("/tournaments"),
+    get: (id: string) => request<{ tournament: any }>(`/tournaments/${id}`),
+    register: (id: string) =>
+      request<{ tournament: any; user?: UserProfile }>(`/tournaments/${id}/register`, {
+        method: "POST",
+      }),
+    unregister: (id: string) =>
+      request<{ tournament: any; user?: UserProfile }>(`/tournaments/${id}/unregister`, {
+        method: "POST",
+      }),
+    launchMatch: (id: string, round: number, matchIndex: number) =>
+      request<{ pvpMatchId: string }>(`/tournaments/${id}/matches/${round}/${matchIndex}/launch`, {
+        method: "POST",
+      }),
+    create: (body: {
+      title: string;
+      description?: string;
+      format?: "bo1" | "bo3" | "bo5";
+      mode?: "quick_duel" | "best_of_five" | "team";
+      maxParticipants?: 4 | 8 | 16;
+      minLevel?: number;
+      entryFeeCoins?: number;
+      prizePoolCoins?: number;
+      prizePoolShards?: number;
+    }) =>
+      request<{ tournament: any }>("/tournaments", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    start: (id: string) =>
+      request<{ tournament: any }>(`/tournaments/${id}/start`, { method: "POST" }),
+    cancel: (id: string) =>
+      request<{ tournament: any }>(`/tournaments/${id}/cancel`, { method: "POST" }),
+  },
+
+  clubs: {
+    list: (search?: string) =>
+      request<{ clubs: any[] }>(`/clubs${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+    me: () => request<{ club: any | null }>("/clubs/me"),
+    create: (body: { name: string; tag: string; description?: string; emblemColor?: string; isPublic?: boolean }) =>
+      request<{ club: any }>("/clubs", { method: "POST", body: JSON.stringify(body) }),
+    join: (clubId: string, inviteCode?: string) =>
+      request<{ club: any }>(`/clubs/${clubId}/join`, {
+        method: "POST",
+        body: JSON.stringify({ inviteCode }),
+      }),
+    leave: () => request<{ ok: boolean }>("/clubs/leave", { method: "POST" }),
+    setRole: (clubId: string, targetUserId: string, role: "moderator" | "member") =>
+      request<{ club: any }>(`/clubs/${clubId}/role/${targetUserId}`, {
+        method: "POST",
+        body: JSON.stringify({ role }),
+      }),
+    kick: (clubId: string, targetUserId: string) =>
+      request<{ club: any }>(`/clubs/${clubId}/kick/${targetUserId}`, { method: "POST" }),
+  },
+
+  draftEvents: {
+    list: () => request<{ events: any[] }>("/draft-events"),
+    enter: (id: string) =>
+      request<{ event: any; draftedCards: any[]; user: UserProfile }>(`/draft-events/${id}/enter`, {
+        method: "POST",
+      }),
+    claim: (id: string) =>
+      request<{ event: any; user: UserProfile; rewardCoins: number; rewardShards: number }>(
+        `/draft-events/${id}/claim`,
+        { method: "POST" }
+      ),
+    create: (body: any) =>
+      request<{ event: any }>("/draft-events", { method: "POST", body: JSON.stringify(body) }),
+    end: (id: string) => request<{ event: any }>(`/draft-events/${id}/end`, { method: "POST" }),
+  },
+
+  collectionGoals: {
+    list: () =>
+      request<{
+        goals: {
+          id: string;
+          title: string;
+          description: string;
+          category: "milestone" | "rarity" | "series";
+          progress: number;
+          target: number;
+          completed: boolean;
+          claimed: boolean;
+          rewardCoins: number;
+          rewardShards: number;
+          badge?: string;
+        }[];
+        totalOwned: number;
+        totalCatalog: number;
+        wishlistCount: number;
+      }>("/collection-goals"),
+    claim: (goalId: string) =>
+      request<{ goal: any; user: UserProfile }>(`/collection-goals/${goalId}/claim`, {
+        method: "POST",
+      }),
+  },
+
+  showcase: {
+    get: (userId: string) => request<{ showcase: any }>(`/users/showcase/${userId}`),
+    update: (body: { profilePublic?: boolean; pinnedCardIds?: string[] }) =>
+      request<{ user: UserProfile }>("/users/showcase", {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+  },
+
+  analytics: {
+    overview: (days = 30) => request<any>(`/analytics/overview?days=${days}`),
+    simulateEconomy: (body: {
+      dailyRewardGold: number;
+      contractRewardGold: number;
+      packPrice: number;
+      epicRatePct: number;
+      pityThreshold: number;
+      upgradeBaseCost: number;
+      avgMatchesPerDay: number;
+      avgWinGold: number;
+    }) =>
+      request<{ simulated: boolean; liveBaseline: any; projection: any }>(
+        "/analytics/simulate-economy",
+        { method: "POST", body: JSON.stringify(body) }
+      ),
   },
 
   stories: {

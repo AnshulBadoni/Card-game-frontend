@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --bg-app: #0b0c0e;
-  --bg-canvas: #0b0c0e;
+  --bg-app: #000000;
+  --bg-canvas: #000000;
   --bg-surface: #15171c;
   --bg-elevated: #1c1f26;
   --bg-hover: #242832;
@@ -24,6 +24,7 @@
 html,
 body,
 #root {
+  min-height: 100dvh;
   height: 100%;
   margin: 0;
   background-color: var(--bg-canvas);
@@ -74,9 +75,9 @@ html.work-mode iframe {
 
 /* ── Shared Navbar (.fx-topbar) Dark & Light Support ── */
 html:not(.light-mode) .fx-topbar {
-  background-color: #0f1626 !important;
-  border-color: #1f2b42 !important;
-  color: #e8eef7 !important;
+  background-color: #000000 !important;
+  border-color: #1f222a !important;
+  color: #f4f4f5 !important;
 }
 html:not(.light-mode) .fx-topbar a,
 html:not(.light-mode) .fx-topbar button {

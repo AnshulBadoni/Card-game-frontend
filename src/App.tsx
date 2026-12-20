@@ -674,10 +674,17 @@ export const App: React.FC = () => {
   const seasonVillainName =
     villainEncounter?.name || villainBot?.name || activeSeason?.name || "SEASON VILLAIN";
 
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", colorMode === "light" ? "#F4F5F7" : "#000000");
+    }
+  }, [colorMode]);
+
   return (
     <div
       style={{ background: "var(--bg-app)" }}
-      className="relative h-screen w-screen flex flex-col overflow-hidden text-[var(--text-primary)]"
+      className="relative h-[100dvh] w-full flex flex-col overflow-hidden text-[var(--text-primary)]"
     >
       <audio
         ref={gameMusicRef}
@@ -1047,6 +1054,11 @@ export const App: React.FC = () => {
           }}
           bots={bots}
           isAdmin={isAdmin}
+          colorMode={colorMode}
+          onToggleColorMode={toggleColorMode}
+          onOpenInbox={() => setShowInbox(true)}
+          inboxUnreadCount={inboxUnreadCount}
+          onLogout={handleLogout}
           onNavigate={navigateTo}
           playerName={user.username}
           playerImageUrl={

@@ -19,7 +19,20 @@ export const OnboardingModal: React.FC<{
   onComplete: (user: UserProfile) => void;
   onToast: (message: string) => void;
 }> = ({ user, fetishes, ownedCards, onComplete, onToast }) => {
-  const [step, setStep] = useState(0);
+  const onboardingStorageKey = `acc_onboarding_step_${user.id}`;
+  const [step, setStep] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(onboardingStorageKey) ?? "0");
+      return Number.isFinite(saved) && saved >= 0 && saved < STEPS.length ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(onboardingStorageKey, String(step));
+    } catch {}
+  }, [step, onboardingStorageKey]);
   const [avatars, setAvatars] = useState<AvatarItem[]>([]);
   const [ownedAvatarIds, setOwnedAvatarIds] = useState<string[]>([]);
   const [loadingAssets, setLoadingAssets] = useState(true);

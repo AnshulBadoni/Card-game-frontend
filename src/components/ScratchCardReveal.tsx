@@ -36,38 +36,58 @@ export const ScratchCardReveal: React.FC<ScratchCardRevealProps> = ({
     const isEpic = lower.includes("epic");
     const isRare = lower.includes("rare");
 
-    // Metallic scratch foil tinted by rarity anticipation
+    const drawOverlay = () => {
+      ctx.strokeStyle = isLeg ? "#38bdf8" : isEpic ? "#facc15" : isRare ? "#94a3b8" : "#484e5e";
+      ctx.lineWidth = isLeg || isEpic ? 4 : 3;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+
+      // Subtle dark pill behind label so text is always crisp over metallic foil
+      ctx.fillStyle = "rgba(10, 12, 16, 0.72)";
+      ctx.fillRect(24, h / 2 - 32, w - 48, 62);
+
+      ctx.fillStyle = isLeg ? "#7dd3fc" : isEpic ? "#fde047" : isRare ? "#e2e8f0" : "#d8e276";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(rarityLabel.toUpperCase(), w / 2, h / 2 - 8);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 11px sans-serif";
+      ctx.fillText("SCRATCH TO REVEAL", w / 2, h / 2 + 16);
+    };
+
+    // Metallic scratch foil fallback while foil texture loads
     const grad = ctx.createLinearGradient(0, 0, w, h);
     if (isLeg) {
       grad.addColorStop(0, "#0f2a3d");
-      grad.addColorStop(0.5, "#164e63");
       grad.addColorStop(1, "#1e1b4b");
     } else if (isEpic) {
       grad.addColorStop(0, "#2f2208");
-      grad.addColorStop(0.5, "#422006");
       grad.addColorStop(1, "#271704");
-    } else if (isRare) {
-      grad.addColorStop(0, "#1e293b");
-      grad.addColorStop(1, "#0f172a");
     } else {
       grad.addColorStop(0, "#2b2f3a");
       grad.addColorStop(1, "#1f232c");
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
+    drawOverlay();
 
-    ctx.strokeStyle = isLeg ? "#38bdf8" : isEpic ? "#facc15" : isRare ? "#94a3b8" : "#484e5e";
-    ctx.lineWidth = isLeg || isEpic ? 4 : 3;
-    ctx.strokeRect(8, 8, w - 16, h - 16);
-
-    ctx.fillStyle = isLeg ? "#7dd3fc" : isEpic ? "#fde047" : isRare ? "#e2e8f0" : "#d8e276";
-    ctx.font = "bold 14px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(rarityLabel.toUpperCase(), w / 2, h / 2 - 10);
-
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "600 12px sans-serif";
-    ctx.fillText("SCRATCH TO REVEAL", w / 2, h / 2 + 16);
+    let cancelled = false;
+    const foilSrc = isLeg
+      ? "/assets/scratch/foil-prism.jpg"
+      : isEpic
+      ? "/assets/scratch/foil-gold.jpg"
+      : "/assets/scratch/foil-silver.jpg";
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled || strokesRef.current > 0) return;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(img, 0, 0, w, h);
+      drawOverlay();
+    };
+    img.src = foilSrc;
+    return () => {
+      cancelled = true;
+    };
   }, [revealed, rarityLabel]);
 
   const scratchAt = (clientX: number, clientY: number) => {

@@ -118,46 +118,46 @@ const CSS = `
 }
 
 html:not(.light-mode) .fx-root {
-  background-color: #0b101b;
-  color: #e8eef7;
+  background-color: #000000;
+  color: #f4f4f5;
 }
 
 html:not(.light-mode) .fx-topbar {
-  background-color: #0f1626;
-  border-color: #1f2b42;
+  background-color: #000000;
+  border-color: #1f222a;
 }
 
 html:not(.light-mode) .fx-stage-bg {
   background:
     radial-gradient(
       ellipse at 47% 30%,
-      rgba(37, 99, 235, 0.18),
-      transparent 52%
+      rgba(255, 255, 255, 0.04),
+      transparent 55%
     ),
-    linear-gradient(125deg, #0b1120 0%, #111b32 62%, #090e1a 100%);
+    linear-gradient(125deg, #000000 0%, #09090b 62%, #000000 100%);
 }
 
 html:not(.light-mode) .fx-stage-fade {
-  background: linear-gradient(to top, #0b1120 0%, rgba(11, 17, 32, 0.75) 55%, transparent 100%);
+  background: linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0.78) 55%, transparent 100%);
 }
 
 html:not(.light-mode) .fx-mode-fade {
   background: linear-gradient(
     90deg,
-    #141d31 0%,
-    rgba(20, 29, 49, 0.96) 40%,
-    rgba(20, 29, 49, 0.75) 68%,
-    rgba(20, 29, 49, 0.15) 100%
+    #0b0c0e 0%,
+    rgba(11, 12, 14, 0.96) 40%,
+    rgba(11, 12, 14, 0.75) 68%,
+    rgba(11, 12, 14, 0.15) 100%
   );
 }
 
 html:not(.light-mode) .fx-card-surface {
-  background-color: #141d31;
-  color: #f1f5f9;
+  background-color: #0b0c0e;
+  color: #f4f4f5;
 }
 
 html:not(.light-mode) .fx-card-surface:hover {
-  background-color: #19243d;
+  background-color: #14161a;
 }
 
 html:not(.light-mode) .fx-root h1,
@@ -165,8 +165,9 @@ html:not(.light-mode) .fx-root .text-\[\#112b4c\],
 html:not(.light-mode) .fx-root .text-\[\#233e61\],
 html:not(.light-mode) .fx-root .text-\[\#1a3455\],
 html:not(.light-mode) .fx-root .text-\[\#152b49\],
-html:not(.light-mode) .fx-root .text-\[\#122b4d\] {
-  color: #f1f5f9 !important;
+html:not(.light-mode) .fx-root .text-\[\#122b4d\],
+html:not(.light-mode) .fx-hero-name {
+  color: #ffffff !important;
 }
 
 html:not(.light-mode) .fx-root .text-\[\#415b79\],
@@ -179,9 +180,9 @@ html:not(.light-mode) .fx-root .text-\[\#49627f\] {
 }
 
 html:not(.light-mode) .fx-footer {
-  background-color: #0f1626;
-  border-color: #1f2b42;
-  color: #94a3b8;
+  background-color: #000000;
+  border-color: #1f222a;
+  color: #9ca3af;
 }
 
 /* Clipped tiles need an inset focus indicator. */
@@ -223,7 +224,7 @@ html:not(.light-mode) .fx-footer {
   }
 
   html:not(.light-mode) .fx-slab {
-    background: linear-gradient(180deg, #0f1626, #0b101c);
+    background: linear-gradient(180deg, #050507, #000000);
   }
 
   .fx-menu-pane {
@@ -645,7 +646,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   </span>
                 </span>
 
-                <span className="fx-display mt-1 block truncate text-[32px] font-semibold uppercase italic leading-none">
+                <span className="fx-display fx-hero-name mt-1 block pr-2 text-[26px] sm:text-[32px] font-semibold uppercase italic leading-tight break-words">
                   {activeEvent?.title ?? "Club overview"}
                 </span>
 
@@ -698,7 +699,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </span>
               </div>
 
-              <h1 className="fx-display mt-2 truncate text-6xl font-semibold uppercase italic leading-[0.9] text-[#122b4d] sm:text-7xl">
+              <h1 className="fx-display fx-hero-name mt-2 pr-2 text-5xl font-semibold uppercase italic leading-[1.05] text-[#122b4d] sm:text-7xl break-words">
                 {displayName}
               </h1>
 
@@ -713,11 +714,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </div>
 
               {hasVillain && (
-                <div className="mb-1 max-w-[42%] min-w-0 text-right">
+                <div className="mb-1 max-w-[46%] min-w-0 text-right">
                   <span className="fx-display block text-[10px] font-bold uppercase tracking-[0.18em] text-[#607792]">
                     Season antagonist
                   </span>
-                  <span className="fx-display mt-1 block truncate text-2xl font-semibold uppercase italic leading-none text-[#122b4d] sm:text-3xl">
+                  <span className="fx-display fx-hero-name mt-1 block pr-1.5 text-xl font-semibold uppercase italic leading-tight text-[#122b4d] sm:text-3xl break-words">
                     {seasonVillainName}
                   </span>
                 </div>

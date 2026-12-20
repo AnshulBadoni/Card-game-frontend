@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   Loader2,
+  Lock,
   ScrollText,
   Swords,
   Trophy,
@@ -19,13 +20,17 @@ import type {
 } from "../../api/client";
 import type { Performer, PerformerAttributes, UserProfile } from "../../types/game";
 import { GameCard } from "../GameCard";
+import { MediaPlayer } from "../MediaPlayer";
 import { playRoundWinChime } from "../../utils/feedback";
+import { STAKE_TIERS } from "../../utils/battleStakes";
 
 interface PvpBattleViewProps {
   ownedCards: Performer[];
   fullCatalog: Performer[];
   playerName?: string;
   playerAvatarUrl?: string;
+  playerLevel?: number;
+  playerCoins?: number;
   onUserUpdated: (user: UserProfile, toastMsg?: string) => void;
   onExit: () => void;
   onGoToShop: () => void;
@@ -93,15 +98,20 @@ const ATTRS: { key: keyof PerformerAttributes; label: string }[] = [
   { key: "pop", label: "Pop" },
 ];
 
-const FAKE_PVP_NAMES = [
-  "Kira_V",
-  "Marcus99",
-  "NovaDuel",
-  "Sasha_X",
-  "ZanePro",
-  "Elena_K",
-  "RikoShade",
-  "TessaLux",
+const AI_RIVAL_NAMES = [
+  "AI Rival — Echo",
+  "AI Rival — Nova",
+  "AI Rival — Vex",
+  "AI Rival — Lynx",
+  "AI Rival — Sable",
+  "AI Rival — Onyx",
+];
+
+const FALLBACK_AVATAR_URLS = [
+  "/assets/bots/6b0fe9563e6b184f8159a7e4.png",
+  "/assets/bots/6b0fe9563e6b184f8159a7e5.png",
+  "/assets/bots/6b0fe9563e6b184f8159a7e6.png",
+  "/assets/bots/6b0fe9563e6b184f8159a7e7.png",
 ];
 
 function buildSimulatedPvpMatch(
@@ -111,7 +121,8 @@ function buildSimulatedPvpMatch(
   selectedIds: string[],
   deckSize: number,
   playerName?: string,
-  playerAvatarUrl?: string
+  playerAvatarUrl?: string,
+  avatarPool: string[] = FALLBACK_AVATAR_URLS
 ): PvpMatchState {
   const count = deckSize > 0 ? deckSize : mode === "quick_duel" ? 5 : 3;
   const sourcePool = mode === "draft" ? fullCatalog : ownedCards.length >= count ? ownedCards : fullCatalog;
@@ -138,7 +149,10 @@ function buildSimulatedPvpMatch(
     opponentCardHp[c.id] = c.hp ?? 6;
   });
 
-  const fakeName = FAKE_PVP_NAMES[Math.floor(Math.random() * FAKE_PVP_NAMES.length)];
+  const fakeName = AI_RIVAL_NAMES[Math.floor(Math.random() * AI_RIVAL_NAMES.length)];
+  const usableAvatars = avatarPool.filter((u) => u && u !== playerAvatarUrl);
+  const oppAvatarPool = usableAvatars.length > 0 ? usableAvatars : FALLBACK_AVATAR_URLS;
+  const fakeAvatarUrl = oppAvatarPool[Math.floor(Math.random() * oppAvatarPool.length)];
 
   return {
     id: `bot-pvp-${Date.now()}`,
@@ -156,7 +170,7 @@ function buildSimulatedPvpMatch(
     playerName: playerName || "You",
     playerAvatarUrl,
     opponentName: fakeName,
-    opponentAvatarUrl: chosenOpp[0]?.portraitUrl,
+    opponentAvatarUrl: fakeAvatarUrl,
     playerScore: 0,
     opponentScore: 0,
     playerDeck: chosenPlayer,
@@ -180,6 +194,8 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   fullCatalog,
   playerName,
   playerAvatarUrl,
+  playerLevel = 1,
+  playerCoins = 0,
   onUserUpdated,
   onExit,
   onGoToShop,
@@ -197,6 +213,34 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const [showLog, setShowLog] = useState(false);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [clashModal, setClashModal] = useState<PvpRoundResult | null>(null);
+  const [clashVideoFull, setClashVideoFull] = useState(false);
+  const [stakeCoins, setStakeCoins] = useState(0);
+  const [botAvatarPool, setBotAvatarPool] = useState<string[]>(FALLBACK_AVATAR_URLS);
+
+  useEffect(() => {
+    if (!match || match.status !== "active") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [match]);
+
+  useEffect(() => {
+    let active = true;
+    api.users
+      .avatars()
+      .then((res) => {
+        if (!active || !res.avatars?.length) return;
+        const urls = res.avatars.map((a) => a.imageUrl).filter(Boolean);
+        if (urls.length > 0) setBotAvatarPool(urls);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [showVersus, setShowVersus] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number>(45);
   const [queueSecondsLeft, setQueueSecondsLeft] = useState<number>(120);
@@ -237,6 +281,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     if (!match?.latestRoundResult) return;
     if (match.latestRoundResult.roundNumber > lastSeenRoundRef.current) {
       lastSeenRoundRef.current = match.latestRoundResult.roundNumber;
+      setClashVideoFull(false);
       setClashModal(match.latestRoundResult);
       if (match.latestRoundResult.winner === "player") {
         playRoundWinChime();
@@ -294,7 +339,8 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
               selectedIds,
               modeCfg.deckSize,
               playerName,
-              playerAvatarUrl
+              playerAvatarUrl,
+              botAvatarPool
             )
           );
         }
@@ -302,7 +348,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [match?.id, match?.status, match?.isPrivate, mode, ownedCards, fullCatalog, selectedIds, modeCfg.deckSize, playerName, playerAvatarUrl]);
+  }, [match?.id, match?.status, match?.isPrivate, mode, ownedCards, fullCatalog, selectedIds, modeCfg.deckSize, playerName, playerAvatarUrl, botAvatarPool]);
 
   // When it's the simulated PvP bot's turn to lead, bot picks a card & attribute after a short delay
   useEffect(() => {
@@ -370,6 +416,15 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
     if (!shouldPoll) return;
 
     let cancelled = false;
+    api.pvp
+      .active()
+      .then((res) => {
+        if (!cancelled && res.match) {
+          setMatch(res.match);
+        }
+      })
+      .catch(() => {});
+
     const poll = async () => {
       if (document.visibilityState === "hidden") return;
       try {
@@ -421,6 +476,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       const res = await api.pvp.quickMatch({
         mode,
         playerCardIds: getDeckPayload(),
+        stakeCoins,
       });
       setMatch(res.match);
     } catch (err) {
@@ -437,6 +493,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       const res = await api.pvp.createRoom({
         mode,
         playerCardIds: getDeckPayload(),
+        stakeCoins,
       });
       setMatch(res.match);
     } catch (err) {
@@ -458,6 +515,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       const res = await api.pvp.joinRoom({
         roomCode: code,
         playerCardIds: getDeckPayload(),
+        stakeCoins,
       });
       setMatch(res.match);
     } catch (err) {
@@ -576,6 +634,16 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
               : "Draw!"
           }`;
 
+          const winCard = winner === "player" ? playerCard : winner === "opponent" ? oppCard : null;
+          const loseCard = winner === "player" ? oppCard : winner === "opponent" ? playerCard : null;
+          const winnerVideoUrl = winCard
+            ? winCard.winVideoUrls?.[0] ||
+              winCard.winVideoUrl ||
+              loseCard?.loseVideoUrls?.[0] ||
+              loseCard?.loseVideoUrl ||
+              null
+            : null;
+
           const roundRes: PvpRoundResult = {
             roundNumber: prev.currentRound,
             attribute: attr,
@@ -587,6 +655,9 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
             damage: winner === "draw" ? 0 : dmg,
             narrative: roundSummary,
             modifier: prev.currentRoundModifier,
+            winnerVideoUrl,
+            playerHpAfter: nextPlayerHp[playerCard.id] ?? 0,
+            opponentHpAfter: nextOppHp[oppCard.id] ?? 0,
           };
 
           return {
@@ -683,6 +754,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           attribute: attrToSend,
           useAbility,
           doubleDown: doubleDown && !match.playerDoubleDownUsed,
+          idempotencyKey: `pvp-${match.id}-r${match.currentRound}-${match.turnPhase}-${cardId}`,
         });
         setMatch(res.match);
         setUseAbility(false);
@@ -830,8 +902,13 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
 
             <div className="flex min-w-0 items-center justify-end gap-2.5">
               <div className="hidden min-w-0 text-right sm:block">
-                <div className="truncate text-[10px] font-black uppercase tracking-wider">
-                  {match.opponentName}
+                <div className="flex items-center justify-end gap-1.5 truncate text-[10px] font-black uppercase tracking-wider">
+                  {match.id.startsWith("bot-pvp-") && (
+                    <span className="border border-amber-500/40 bg-amber-500/15 px-1 py-0.5 text-[8px] font-black text-amber-300">
+                      AI
+                    </span>
+                  )}
+                  <span className="truncate">{match.opponentName}</span>
                 </div>
                 <div className={`text-[10px] ${SUB}`}>
                   {
@@ -859,21 +936,13 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   type="button"
                   disabled={loading}
                   onClick={() =>
-                    finished || confirmForfeit
-                      ? handleCancelOrForfeit()
+                    finished
+                      ? void handleCancelOrForfeit()
                       : setConfirmForfeit(true)
                   }
-                  className={`h-8 border px-2.5 text-[10px] font-black uppercase tracking-wider transition ${
-                    confirmForfeit && !finished
-                      ? "border-rose-600 bg-rose-600 text-white"
-                      : `border-[var(--border-subtle)] bg-[var(--bg-app)] ${SUB} hover:border-rose-500 hover:text-rose-500`
-                  }`}
+                  className={`h-8 border px-2.5 text-[10px] font-black uppercase tracking-wider transition border-[var(--border-subtle)] bg-[var(--bg-app)] ${SUB} hover:border-rose-500 hover:text-rose-500`}
                 >
-                  {confirmForfeit && !finished
-                    ? "Forfeit?"
-                    : finished
-                    ? "Exit"
-                    : "Leave"}
+                  {finished ? "Exit" : "Leave"}
                 </button>
 
                 {showLog && (
@@ -1206,44 +1275,189 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           </div>
         )}
 
-        {/* Round Clash Result Modal */}
-        {clashModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-            <div className={`w-full max-w-md p-5 ${PANEL} ${CUT}`}>
-              <div className={LABEL}>Round {clashModal.roundNumber} Result</div>
-              <h3 className="mt-1 font-display text-2xl font-black uppercase italic">
-                {clashModal.winner === "player"
-                  ? "You Won the Round!"
-                  : clashModal.winner === "opponent"
-                  ? `${match.opponentName} Won the Round`
-                  : "Round Draw"}
-              </h3>
-              <p className={`mt-2 text-xs leading-relaxed ${SUB}`}>
-                {clashModal.narrative}
-              </p>
-              <div className="mt-4 grid grid-cols-2 gap-3 border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3 text-center text-xs">
-                <div>
-                  <div className={LABEL}>You</div>
-                  <div className="mt-1 font-bold">{clashModal.playerCard.name}</div>
-                  <div className="text-lg font-black text-[var(--accent)]">
-                    {clashModal.playerValue}
-                  </div>
+        {/* Round Clash Result Modal (with HP drop + winning/losing card video) */}
+        {clashModal && (() => {
+          const pMaxHp = clashModal.playerCard.hp ?? 6;
+          const oMaxHp = clashModal.opponentCard.hp ?? 6;
+          const pHpNow =
+            clashModal.playerHpAfter ??
+            match.playerCardHp[clashModal.playerCard.id] ??
+            0;
+          const oHpNow =
+            clashModal.opponentHpAfter ??
+            match.opponentCardHp[clashModal.opponentCard.id] ??
+            0;
+          const pHpPct = Math.max(0, Math.min(100, Math.round((pHpNow / Math.max(1, pMaxHp)) * 100)));
+          const oHpPct = Math.max(0, Math.min(100, Math.round((oHpNow / Math.max(1, oMaxHp)) * 100)));
+
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-5 backdrop-blur-md">
+              {clashModal.winnerVideoUrl && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-55">
+                  <MediaPlayer
+                    url={clashModal.winnerVideoUrl}
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-black/75" />
                 </div>
-                <div>
-                  <div className={LABEL}>{match.opponentName}</div>
-                  <div className="mt-1 font-bold">{clashModal.opponentCard.name}</div>
-                  <div className="text-lg font-black text-rose-500">
-                    {clashModal.opponentValue}
-                  </div>
+              )}
+
+              <div className="relative z-10 flex w-full max-w-2xl flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  {clashModal.winnerVideoUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setClashVideoFull((v) => !v)}
+                      className={SECONDARY}
+                    >
+                      {clashVideoFull ? "Show Details" : "Watch Video"}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setClashModal(null)}
+                    className={PRIMARY}
+                  >
+                    Continue
+                  </button>
                 </div>
+
+                {!clashVideoFull && (
+                  <div className={`w-full p-4 sm:p-6 ${PANEL} ${CUT}`}>
+                    <div className="text-center">
+                      <div className={LABEL}>
+                        Round {clashModal.roundNumber} · {clashModal.attribute.toUpperCase()}
+                      </div>
+                      <h3
+                        className={`mt-1 font-display text-2xl sm:text-3xl font-black uppercase italic ${
+                          clashModal.winner === "player"
+                            ? "text-emerald-400"
+                            : clashModal.winner === "opponent"
+                            ? "text-rose-400"
+                            : ""
+                        }`}
+                      >
+                        {clashModal.winner === "player"
+                          ? "You Won the Round!"
+                          : clashModal.winner === "opponent"
+                          ? `${match.opponentName} Won the Round`
+                          : "Round Draw"}
+                      </h3>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-3">
+                      {/* Player Side */}
+                      <div className="border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={clashModal.playerCard.portraitUrl}
+                            alt={clashModal.playerCard.name}
+                            referrerPolicy="no-referrer"
+                            className="h-16 w-12 shrink-0 object-cover object-top"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className={LABEL}>You</div>
+                            <div className="truncate text-xs font-bold">
+                              {clashModal.playerCard.name}
+                            </div>
+                            <div className="text-xl font-black tabular-nums text-[var(--accent)]">
+                              {clashModal.playerValue}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="mt-2">
+                          <div className="mb-1 flex items-center justify-between text-[10px] font-bold tabular-nums">
+                            <span className={pHpNow <= 0 ? "text-rose-400" : "text-emerald-400"}>
+                              {pHpNow <= 0 ? "KO" : `${pHpNow}/${pMaxHp} HP`}
+                            </span>
+                            {clashModal.winner === "opponent" && clashModal.damage > 0 && (
+                              <span className="text-rose-400">-{clashModal.damage} HP</span>
+                            )}
+                          </div>
+                          <div className="h-2 w-full overflow-hidden bg-white/10">
+                            <div
+                              className="h-full bg-emerald-400 transition-all duration-500"
+                              style={{ width: `${pHpPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Opponent Side */}
+                      <div className="border border-[var(--border-subtle)] bg-[var(--bg-app)] p-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={clashModal.opponentCard.portraitUrl}
+                            alt={clashModal.opponentCard.name}
+                            referrerPolicy="no-referrer"
+                            className="h-16 w-12 shrink-0 object-cover object-top"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className={LABEL}>{match.opponentName}</div>
+                            <div className="truncate text-xs font-bold">
+                              {clashModal.opponentCard.name}
+                            </div>
+                            <div className="text-xl font-black tabular-nums text-rose-400">
+                              {clashModal.opponentValue}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="mt-2">
+                          <div className="mb-1 flex items-center justify-between text-[10px] font-bold tabular-nums">
+                            <span className={oHpNow <= 0 ? "text-rose-400" : "text-emerald-400"}>
+                              {oHpNow <= 0 ? "KO" : `${oHpNow}/${oMaxHp} HP`}
+                            </span>
+                            {clashModal.winner === "player" && clashModal.damage > 0 && (
+                              <span className="text-rose-400">-{clashModal.damage} HP</span>
+                            )}
+                          </div>
+                          <div className="h-2 w-full overflow-hidden bg-white/10">
+                            <div
+                              className="h-full bg-rose-400 transition-all duration-500"
+                              style={{ width: `${oHpPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className={`mt-3 text-center text-xs leading-relaxed ${SUB}`}>
+                      {clashModal.narrative}
+                    </p>
+                  </div>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setClashModal(null)}
-                className={`${PRIMARY} mt-4 w-full`}
-              >
-                Continue
-              </button>
+            </div>
+          );
+        })()}
+        {confirmForfeit && !finished && (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur-sm">
+            <div className={`w-full max-w-sm border border-rose-500/40 bg-[var(--bg-surface)] p-5 space-y-3 ${CUT}`}>
+              <h3 className="font-display text-lg font-black italic uppercase text-rose-400">
+                Forfeit Ranked Match?
+              </h3>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Leaving an active Online PvP match counts as a <strong>Forfeit Loss</strong>, reduces your account{" "}
+                <strong className="text-rose-400">-25 EXP</strong>, lowers your Ranked Rating, and forfeits any Gold stake.
+              </p>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmForfeit(false)}
+                  className={`${SECONDARY} flex-1 h-10`}
+                >
+                  Stay in Match
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCancelOrForfeit()}
+                  className={`flex-1 h-10 bg-rose-600 text-xs font-black uppercase text-white hover:bg-rose-500 cursor-pointer ${CTA_CUT}`}
+                >
+                  Forfeit (-25 EXP)
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1311,8 +1525,56 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           })}
         </div>
 
+        {/* Stake / Wager Picker right above Matchmaking Actions */}
+        <div className={`mt-5 border border-amber-500/30 bg-[var(--bg-surface)] p-3.5 ${CUT}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <img src="/assets/icons/gold.png" alt="" className="h-5 w-5 object-contain" />
+              <span className="font-display text-xs font-black uppercase italic tracking-wider text-amber-300">
+                2. Select Gold Stake (Win More or Lose Bet)
+              </span>
+            </div>
+            <span className="text-xs font-black tabular-nums text-[var(--text-secondary)]">
+              Balance: {playerCoins.toLocaleString()}G
+            </span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {STAKE_TIERS.map((t) => {
+              const lvlLocked = playerLevel < t.minLevel;
+              const poor = playerCoins < t.amount;
+              const disabled = lvlLocked || poor;
+              const selected = stakeCoins === t.amount;
+              return (
+                <button
+                  key={t.amount}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setStakeCoins(t.amount)}
+                  className={`flex flex-col items-start border p-2.5 text-left transition cursor-pointer ${
+                    selected
+                      ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-amber-400/50"
+                  } disabled:opacity-40 disabled:cursor-not-allowed`}
+                >
+                  <div className="flex items-center gap-1 text-xs font-black uppercase tabular-nums">
+                    {lvlLocked ? (
+                      <Lock size={12} className="text-rose-400" />
+                    ) : t.amount > 0 ? (
+                      <img src="/assets/icons/gold.png" alt="" className="h-4 w-4 object-contain" />
+                    ) : null}
+                    <span>{t.amount === 0 ? "Free" : t.amount}</span>
+                  </div>
+                  <div className="mt-0.5 text-[10px] font-bold text-emerald-400">
+                    {lvlLocked ? `Unlocks Lv.${t.minLevel}` : t.amount === 0 ? "No Risk" : `Win ${t.payout}G`}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Matchmaking Actions */}
-        <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className={`p-4 ${PANEL} ${CUT}`}>
             <div className={LABEL}>2A. Quick Match</div>
             <p className={`mt-1 text-xs ${SUB}`}>
