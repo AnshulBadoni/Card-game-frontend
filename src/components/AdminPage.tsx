@@ -196,15 +196,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     };
   }, [isAdmin]);
 
-  // TPDB Quick Import state
+  // TPDB Quick Import state (proxied through backend /api/admin/tpdb)
   const [tpdbOpen, setTpdbOpen] = useState(false);
   const [tpdbQuery, setTpdbQuery] = useState("");
   const [tpdbToken, setTpdbToken] = useState<string>(
-    () =>
-      readStorageString(TOKEN_STORAGE_KEY) ??
-      (import.meta.env.VITE_TPDB_TOKEN as string | undefined) ??
-      ""
+    () => readStorageString(TOKEN_STORAGE_KEY) ?? ""
   );
+  const [tpdbServerConfigured, setTpdbServerConfigured] = useState<boolean | null>(null);
   const [tpdbLoading, setTpdbLoading] = useState(false);
   const [tpdbError, setTpdbError] = useState<string | null>(null);
   const [tpdbResults, setTpdbResults] = useState<TpdbPerformerResult[]>([]);
@@ -214,6 +212,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   );
   const [pendingSaveCard, setPendingSaveCard] = useState(false);
   const [catalogVisibleCount, setCatalogVisibleCount] = useState(24);
+
+  useEffect(() => {
+    api.admin.tpdbStatus().then((r) => setTpdbServerConfigured(r.configured)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!pendingSaveCard) return;
@@ -232,27 +234,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleSearchTpdb = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tpdbQuery.trim()) return;
-    if (!tpdbToken.trim()) {
-      setTpdbError("Enter a TPDB Bearer token first.");
-      return;
-    }
     setTpdbLoading(true);
     setTpdbError(null);
     setTpdbOpen(true);
     try {
-      const url = `/tpdb-api/performers?q=${encodeURIComponent(
-        tpdbQuery.trim()
-      )}&per_page=10`;
-      const resp = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${tpdbToken.trim()}`,
-          Accept: "application/json",
-        },
-      });
-      if (!resp.ok) {
-        throw new Error(`TPDB API returned ${resp.status}`);
-      }
-      const json = (await resp.json()) as { data?: TpdbPerformerResult[] };
+      const json = (await api.admin.tpdbSearchPerformers(
+        tpdbQuery.trim(),
+        tpdbToken.trim() || undefined
+      )) as { data?: TpdbPerformerResult[] };
       setTpdbResults(Array.isArray(json.data) ? json.data : []);
     } catch (err) {
       setTpdbError(
@@ -279,23 +268,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       );
 
     let fullItem = item;
-    if (tpdbToken.trim()) {
-      try {
-        const detailResp = await fetch(`/tpdb-api/performers/${item.id}`, {
-          headers: {
-            Authorization: `Bearer ${tpdbToken.trim()}`,
-            Accept: "application/json",
-          },
-        });
-        if (detailResp.ok) {
-          const detailJson = (await detailResp.json()) as {
-            data?: TpdbPerformerResult;
-          };
-          if (detailJson.data) fullItem = detailJson.data;
-        }
-      } catch {
-        // fallback to search item if detail fetch fails
-      }
+    try {
+      const detailJson = (await api.admin.tpdbGetPerformer(
+        item.id,
+        tpdbToken.trim() || undefined
+      )) as { data?: TpdbPerformerResult };
+      if (detailJson.data) fullItem = detailJson.data;
+    } catch {
+      // fallback to search item if detail fetch fails
     }
 
     const candidateImgs = collectImages(fullItem);
@@ -307,37 +287,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     let sceneFetchFailed = false;
     const sceneCorpus: string[] = [];
     const collectedTags: string[] = [];
-    if (tpdbToken.trim()) {
-      try {
-        const headers = {
-          Authorization: `Bearer ${tpdbToken.trim()}`,
-          Accept: "application/json",
+    try {
+      const maxPages = 4;
+      for (let page = 1; page <= maxPages; page++) {
+        const sJson = (await api.admin.tpdbSearchScenes(
+          item.name,
+          page,
+          tpdbToken.trim() || undefined
+        )) as {
+          data?: Array<{
+            title?: string | null;
+            description?: string | null;
+            tags?: Array<{ name?: string } | string> | null;
+            performers?: Array<{
+              id?: string | number;
+              name?: string;
+              parent?: { id?: string | number; name?: string } | null;
+            }> | null;
+          }>;
+          meta?: { total?: number; last_page?: number };
         };
-        const maxPages = 4;
-        for (let page = 1; page <= maxPages; page++) {
-          const sResp = await fetch(
-            `/tpdb-api/scenes?q=${encodeURIComponent(
-              item.name
-            )}&per_page=25&page=${page}`,
-            { headers }
-          );
-          if (!sResp.ok) {
-            if (page === 1) sceneFetchFailed = true;
-            break;
-          }
-          const sJson = (await sResp.json()) as {
-            data?: Array<{
-              title?: string | null;
-              description?: string | null;
-              tags?: Array<{ name?: string } | string> | null;
-              performers?: Array<{
-                id?: string | number;
-                name?: string;
-                parent?: { id?: string | number; name?: string } | null;
-              }> | null;
-            }>;
-            meta?: { total?: number; last_page?: number };
-          };
           if (page === 1) {
             totalScenes = sJson.meta?.total ?? sJson.data?.length ?? 0;
           }
@@ -377,9 +346,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       } catch {
         sceneFetchFailed = sceneCorpus.length === 0;
       }
-    } else {
-      sceneFetchFailed = true;
-    }
 
     const statsPayload = {
       rating: ratingVal,
@@ -729,14 +695,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               {tpdbOpen && (
                 <div className="border-t border-[#252830] bg-[#101216] p-4 flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={LABEL}>TPDB Bearer Token</span>
+                    <div className="flex items-center gap-2">
+                      <span className={LABEL}>TPDB Bearer Token</span>
+                      {tpdbServerConfigured && (
+                        <span className="border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                          Server key active
+                        </span>
+                      )}
+                    </div>
                     <div className="relative w-full sm:w-72">
                       <KeyRound className="w-3.5 h-3.5 text-[#8e95a2] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="password"
                         value={tpdbToken}
                         onChange={(e) => handleSaveToken(e.target.value)}
-                        placeholder="Paste TPDB Bearer token..."
+                        placeholder={tpdbServerConfigured ? "Optional override token..." : "Optional fallback token (set TPDB_API_KEY in backend)..."}
                         aria-label="TPDB Bearer token"
                         className={`h-8 w-full border border-[#252830] bg-[#15171c] pl-8 pr-3 text-xs text-white placeholder:text-[#6b7280] outline-none focus:border-[var(--accent)] ${FOCUS}`}
                       />

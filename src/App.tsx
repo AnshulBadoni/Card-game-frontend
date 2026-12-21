@@ -108,6 +108,7 @@ export const App: React.FC = () => {
   const [preselectedBattleCardId, setPreselectedBattleCardId] = useState<string | null>(null);
 
   const [cards, setCards] = useState<Performer[]>([]);
+  const [catalogCards, setCatalogCards] = useState<Performer[]>([]);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [bots, setBots] = useState<BotOpponent[]>([]);
@@ -335,6 +336,7 @@ export const App: React.FC = () => {
       return owned ? { ...catalogCard, ...owned } : catalogCard;
     });
 
+    setCatalogCards(cardsRes.cards);
     setCards(mergedCards);
     setOwnedIds(invRes.ownedIds);
     setTransactions(txRes.transactions);
@@ -920,7 +922,7 @@ export const App: React.FC = () => {
       ) : screen === "shop" ? (
         <ShopScreen
           key="shop"
-          performers={cards}
+          performers={catalogCards.length > 0 ? catalogCards : cards}
           ownedIds={ownedIds}
           coins={user.coins}
           shards={user.shards ?? 0}

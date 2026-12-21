@@ -6,6 +6,7 @@ import {
   Play,
   Terminal,
 } from "lucide-react";
+import { api } from "../../api/client";
 
 interface TpdbApiTesterProps {
   token: string;
@@ -56,31 +57,31 @@ export const TpdbApiTester: React.FC<TpdbApiTesterProps> = ({
     const t0 = performance.now();
 
     try {
-      const headers: Record<string, string> = {
-        Accept: "application/json",
-      };
-      if (token.trim()) {
-        headers.Authorization = `Bearer ${token.trim()}`;
-      }
-      const init: RequestInit = { method: reqMethod, headers };
-      if (reqMethod === "POST") {
-        headers["Content-Type"] = "application/json";
-        init.body = bodyText;
+      let parsedBody: unknown = undefined;
+      if (reqMethod === "POST" && bodyText.trim()) {
+        try {
+          parsedBody = JSON.parse(bodyText);
+        } catch {
+          parsedBody = bodyText;
+        }
       }
 
-      const resp = await fetch(`/tpdb-api${normalizedPath}`, init);
+      const resp = await api.admin.tpdbRequest(
+        reqMethod,
+        normalizedPath,
+        parsedBody,
+        token.trim() || undefined
+      );
       const elapsed = Math.round(performance.now() - t0);
       setStatusCode(resp.status);
       setDurationMs(elapsed);
 
-      const text = await resp.text();
-      try {
-        const parsed = JSON.parse(text);
-        setResponseJson(parsed);
-        setRawResponse(JSON.stringify(parsed, null, 2));
-      } catch {
+      if (typeof resp.data === "string") {
         setResponseJson(null);
-        setRawResponse(text);
+        setRawResponse(resp.data);
+      } else {
+        setResponseJson(resp.data);
+        setRawResponse(JSON.stringify(resp.data, null, 2));
       }
 
       if (!resp.ok) {
@@ -128,7 +129,7 @@ export const TpdbApiTester: React.FC<TpdbApiTesterProps> = ({
               TPDB API Tester
             </h2>
             <span className="text-[11px] text-[#9ca3af]">
-              Proxied via <code>/tpdb-api</code> → <code>https://api.theporndb.net</code>
+              Proxied via backend <code>/api/admin/tpdb/request</code> → <code>https://api.theporndb.net</code>
             </span>
           </div>
 

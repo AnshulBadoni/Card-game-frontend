@@ -519,8 +519,20 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
       return [];
     }
   });
-  const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient">(
+  const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient" | "solid">(
     () => loadBentoSettings().bgMode
+  );
+  const [bentoBgColor, setBentoBgColor] = useState<string>(
+    () => loadBentoSettings().bgColor
+  );
+  const [bentoGradC1, setBentoGradC1] = useState<string>(
+    () => loadBentoSettings().gradientColor1
+  );
+  const [bentoGradC2, setBentoGradC2] = useState<string>(
+    () => loadBentoSettings().gradientColor2
+  );
+  const [bentoGradDir, setBentoGradDir] = useState<"bottom" | "diagonal">(
+    () => loadBentoSettings().gradientDir
   );
   const [bentoBlurPct, setBentoBlurPct] = useState<number>(
     () => loadBentoSettings().blurPct
@@ -533,7 +545,14 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   const [showSocialHub, setShowSocialHub] = useState(false);
 
   const updateBentoSetting = (
-    key: "bento_bg_mode" | "bento_blur_pct" | "bento_hero_mode",
+    key:
+      | "bento_bg_mode"
+      | "bento_blur_pct"
+      | "bento_hero_mode"
+      | "bento_bg_color"
+      | "bento_grad_c1"
+      | "bento_grad_c2"
+      | "bento_grad_dir",
     value: string
   ) => saveBentoSetting(key, value);
 
@@ -1703,14 +1722,14 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                       <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
                         Bento Background
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             setBentoBgMode("blur");
                             updateBentoSetting("bento_bg_mode", "blur");
                           }}
-                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                          className={`h-9 rounded-lg border text-[10px] font-black uppercase tracking-wider transition cursor-pointer ${
                             bentoBgMode === "blur"
                               ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
                               : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
@@ -1724,16 +1743,192 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                             setBentoBgMode("gradient");
                             updateBentoSetting("bento_bg_mode", "gradient");
                           }}
-                          className={`h-9 rounded-lg border text-[11px] font-black uppercase tracking-wider transition cursor-pointer ${
+                          className={`h-9 rounded-lg border text-[10px] font-black uppercase tracking-wider transition cursor-pointer ${
                             bentoBgMode === "gradient"
                               ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
                               : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
                           }`}
                         >
-                          Moving Gradient
+                          Gradient
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBentoBgMode("solid");
+                            updateBentoSetting("bento_bg_mode", "solid");
+                          }}
+                          className={`h-9 rounded-lg border text-[10px] font-black uppercase tracking-wider transition cursor-pointer ${
+                            bentoBgMode === "solid"
+                              ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                              : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                          }`}
+                        >
+                          Static Color
                         </button>
                       </div>
                     </div>
+
+                    {/* Moving Gradient Customization */}
+                    {bentoBgMode === "gradient" && (
+                      <div className="space-y-3 rounded-lg border border-[#252830] bg-[#101216] p-3">
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Gradient Flow Direction
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBentoGradDir("bottom");
+                                updateBentoSetting("bento_grad_dir", "bottom");
+                              }}
+                              className={`h-8 rounded-md border text-[10px] font-black uppercase tracking-wider transition cursor-pointer ${
+                                bentoGradDir === "bottom"
+                                  ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                                  : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                              }`}
+                            >
+                              From Bottom
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBentoGradDir("diagonal");
+                                updateBentoSetting("bento_grad_dir", "diagonal");
+                              }}
+                              className={`h-8 rounded-md border text-[10px] font-black uppercase tracking-wider transition cursor-pointer ${
+                                bentoGradDir === "diagonal"
+                                  ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                                  : "border-[#252830] bg-[#15171c] text-zinc-300 hover:border-zinc-500"
+                              }`}
+                            >
+                              Diagonal
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Gradient Colors
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: "Aurora", c1: "#4F46E5", c2: "#0891B2" },
+                              { label: "Ember", c1: "#B91C1C", c2: "#D97706" },
+                              { label: "Emerald", c1: "#047857", c2: "#0D9488" },
+                              { label: "Violet", c1: "#6D28D9", c2: "#DB2777" },
+                              { label: "Gold", c1: "#B45309", c2: "#F59E0B" },
+                            ].map((preset) => {
+                              const active =
+                                bentoGradC1.toLowerCase() === preset.c1.toLowerCase() &&
+                                bentoGradC2.toLowerCase() === preset.c2.toLowerCase();
+                              return (
+                                <button
+                                  key={preset.label}
+                                  type="button"
+                                  onClick={() => {
+                                    setBentoGradC1(preset.c1);
+                                    setBentoGradC2(preset.c2);
+                                    updateBentoSetting("bento_grad_c1", preset.c1);
+                                    updateBentoSetting("bento_grad_c2", preset.c2);
+                                  }}
+                                  className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[10px] font-bold uppercase cursor-pointer transition ${
+                                    active
+                                      ? "border-white text-white bg-white/10"
+                                      : "border-[#252830] text-zinc-300 bg-[#15171c] hover:border-zinc-500"
+                                  }`}
+                                >
+                                  <span
+                                    className="h-3 w-3 rounded-full"
+                                    style={{
+                                      background: `linear-gradient(to top, ${preset.c1}, ${preset.c2})`,
+                                    }}
+                                  />
+                                  <span>{preset.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            <label className="flex items-center justify-between rounded-md border border-[#252830] bg-[#15171c] px-2.5 py-1.5 text-[10px] font-bold uppercase text-zinc-300 cursor-pointer">
+                              <span>Bottom Color</span>
+                              <input
+                                type="color"
+                                value={bentoGradC1}
+                                onChange={(e) => {
+                                  setBentoGradC1(e.target.value);
+                                  updateBentoSetting("bento_grad_c1", e.target.value);
+                                }}
+                                className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                              />
+                            </label>
+                            <label className="flex items-center justify-between rounded-md border border-[#252830] bg-[#15171c] px-2.5 py-1.5 text-[10px] font-bold uppercase text-zinc-300 cursor-pointer">
+                              <span>Top Color</span>
+                              <input
+                                type="color"
+                                value={bentoGradC2}
+                                onChange={(e) => {
+                                  setBentoGradC2(e.target.value);
+                                  updateBentoSetting("bento_grad_c2", e.target.value);
+                                }}
+                                className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Custom Static Color Picker */}
+                    {bentoBgMode === "solid" && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                          <span>Background Color</span>
+                          <span className="font-mono text-[10px] text-[var(--accent)]">{bentoBgColor.toUpperCase()}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {[
+                            "#18181B",
+                            "#1E1B4B",
+                            "#123E46",
+                            "#302653",
+                            "#4A1525",
+                            "#142642",
+                            "#38290A",
+                            "#172E15",
+                          ].map((hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              aria-label={`Select color ${hex}`}
+                              onClick={() => {
+                                setBentoBgColor(hex);
+                                updateBentoSetting("bento_bg_color", hex);
+                              }}
+                              style={{ backgroundColor: hex }}
+                              className={`h-7 w-7 rounded-md border-2 transition cursor-pointer ${
+                                bentoBgColor.toLowerCase() === hex.toLowerCase()
+                                  ? "border-white scale-110"
+                                  : "border-white/20 hover:border-white/50"
+                              }`}
+                            />
+                          ))}
+                          <label className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#252830] bg-[#15171c] px-2 text-[10px] font-bold uppercase text-zinc-300 cursor-pointer hover:border-zinc-500">
+                            <input
+                              type="color"
+                              value={bentoBgColor}
+                              onChange={(e) => {
+                                const hex = e.target.value;
+                                setBentoBgColor(hex);
+                                updateBentoSetting("bento_bg_color", hex);
+                              }}
+                              className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                            />
+                            <span>Custom</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Blur Percentage */}
                     {bentoBgMode === "blur" && (

@@ -1013,6 +1013,26 @@ export const api = {
       if (!res.ok) throw new Error(data.error || `Media upload failed (${res.status})`);
       return normalizeMediaPayload(data.media) as { url: string; key?: string; fileId: string; fileName: string; contentType: string; size: number; kind: string };
     },
+    tpdbStatus: () => request<{ configured: boolean }>("/admin/tpdb/status"),
+    tpdbSearchPerformers: (q: string, overrideToken?: string) =>
+      request<{ data?: unknown[] }>(`/admin/tpdb/performers?q=${encodeURIComponent(q)}&per_page=10`, {
+        headers: overrideToken?.trim() ? { "X-TPDB-Token": overrideToken.trim() } : {},
+      }),
+    tpdbGetPerformer: (id: string | number, overrideToken?: string) =>
+      request<{ data?: unknown }>(`/admin/tpdb/performers/${encodeURIComponent(String(id))}`, {
+        headers: overrideToken?.trim() ? { "X-TPDB-Token": overrideToken.trim() } : {},
+      }),
+    tpdbSearchScenes: (q: string, page = 1, overrideToken?: string) =>
+      request<{ data?: unknown[]; meta?: { total?: number; last_page?: number } }>(
+        `/admin/tpdb/scenes?q=${encodeURIComponent(q)}&per_page=25&page=${page}`,
+        { headers: overrideToken?.trim() ? { "X-TPDB-Token": overrideToken.trim() } : {} }
+      ),
+    tpdbRequest: (method: "GET" | "POST", path: string, body?: unknown, overrideToken?: string) =>
+      request<{ status: number; ok: boolean; statusText: string; data: unknown }>("/admin/tpdb/request", {
+        method: "POST",
+        headers: overrideToken?.trim() ? { "X-TPDB-Token": overrideToken.trim() } : {},
+        body: JSON.stringify({ method, path, body }),
+      }),
     listPacks: () => request<{ packs: PackItem[] }>("/admin/packs"),
     createPack: (body: Omit<PackItem, "id" | "owned" | "quantity">) => request<{ pack: PackItem }>("/admin/packs", { method: "POST", body: JSON.stringify(body) }),
     updatePack: (id: string, body: Partial<Omit<PackItem, "id" | "owned" | "quantity">>) => request<{ pack: PackItem }>(`/admin/packs/${id}`, { method: "PATCH", body: JSON.stringify(body) }),

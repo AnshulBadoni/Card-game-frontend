@@ -3,15 +3,12 @@ import {
   Archive,
   ArrowUpRight,
   BookOpen,
-  Bot,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Globe,
   PackageOpen,
   ShieldAlert,
-  Swords,
   Target,
   Users,
   X,
@@ -101,8 +98,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   level = 1,
   userXpPct = 0,
   packPityCounter = 0,
-  userEnergy = 100,
-  userMaxEnergy = 100,
+  userEnergy: _userEnergy = 100,
+  userMaxEnergy: _userMaxEnergy = 100,
   winStreak = 0,
   dailyStreak = 0,
   lastDailyClaimDate,
@@ -127,8 +124,20 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   const [claimedModal, setClaimedModal] = useState<ClaimedRewardPayload | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient">(
+  const [bentoBgMode, setBentoBgMode] = useState<"blur" | "gradient" | "solid">(
     () => loadBentoSettings().bgMode
+  );
+  const [bentoBgColor, setBentoBgColor] = useState<string>(
+    () => loadBentoSettings().bgColor
+  );
+  const [bentoGradC1, setBentoGradC1] = useState<string>(
+    () => loadBentoSettings().gradientColor1
+  );
+  const [bentoGradC2, setBentoGradC2] = useState<string>(
+    () => loadBentoSettings().gradientColor2
+  );
+  const [bentoGradDir, setBentoGradDir] = useState<"bottom" | "diagonal">(
+    () => loadBentoSettings().gradientDir
   );
   const [bentoBlurPct, setBentoBlurPct] = useState<number>(
     () => loadBentoSettings().blurPct
@@ -539,6 +548,10 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     const syncBentoSettings = () => {
       const next = loadBentoSettings();
       setBentoBgMode(next.bgMode);
+      setBentoBgColor(next.bgColor);
+      setBentoGradC1(next.gradientColor1);
+      setBentoGradC2(next.gradientColor2);
+      setBentoGradDir(next.gradientDir);
       setBentoBlurPct(next.blurPct);
       setBentoHeroMode(next.heroMode);
     };
@@ -709,14 +722,21 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 className="pointer-events-none absolute inset-0"
               />
             </>
+          ) : bentoBgMode === "solid" ? (
+            <div
+              aria-hidden="true"
+              style={{ backgroundColor: bentoBgColor }}
+              className="pointer-events-none absolute inset-0 transition-colors duration-300"
+            />
           ) : (
             <div
               aria-hidden="true"
               style={{
-                backgroundImage: isLight
-                  ? "linear-gradient(125deg, #60A5FA 0%, #818CF8 30%, #A78BFA 62%, #22D3EE 90%, #60A5FA 100%)"
-                  : "linear-gradient(125deg, #1D4ED8 0%, #4F46E5 30%, #6D28D9 62%, #0891B2 90%, #1D4ED8 100%)",
-                opacity: isLight ? 0.55 : 0.72,
+                backgroundImage:
+                  bentoGradDir === "bottom"
+                    ? `linear-gradient(to top, ${bentoGradC1} 0%, ${bentoGradC2} 50%, ${bentoGradC1} 100%)`
+                    : `linear-gradient(125deg, ${bentoGradC1} 0%, ${bentoGradC2} 50%, ${bentoGradC1} 100%)`,
+                opacity: isLight ? 0.58 : 0.78,
               }}
               className="bento-gradient-move pointer-events-none absolute inset-0"
             />
@@ -1126,95 +1146,129 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             )}
 
             {/* BATTLE CARD — Material 3 Sage-Emerald Gradient Container */}
+
+
             <section
-              ref={(el) => {
-                scrollAnimRefs.current[1] = el;
-              }}
-              style={{
-                animationDelay: "90ms",
-                background: isLight
-                  ? "linear-gradient(135deg, #BDE3C8 0%, #9ED4AE 100%)"
-                  : "linear-gradient(135deg, #0D7A8A 0%, #063D4E 100%)",
-                color: isLight ? "#0B2917" : "#FFFFFF",
-              }}
-              className={`bento-enter relative col-span-2 flex min-h-[214px] items-center justify-between gap-3 overflow-hidden p-4 lg:col-span-8 lg:min-h-[242px] lg:gap-5 lg:p-6 ${BENTO_CUT}`}
+              ref={(el) => (scrollAnimRefs.current[1] = el)}
+              style={{ animationDelay: "90ms" }}
+              className="col-span-2 lg:col-span-8"
             >
-              <img
-                src="/assets/temp/651eddcd-7f4e-4693-b418-afec07cd1c59.png"
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 right-0 h-[102%] w-[40%] select-none object-contain object-bottom sm:right-2 sm:w-[36%]"
-              />
+              <div className="flex gap-3 sm:gap-4">
+                {/* ONLINE PVP */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenPvp ? onOpenPvp() : onNavigate("battle")
+                  }
+                  className={`group relative flex-1 min-w-0 h-[300px] sm:h-[330px] overflow-hidden text-left transition-transform duration-200 hover:-translate-y-1 active:scale-[0.98] ${BENTO_CUT}`}
+                  style={{
+                    background: isLight ? "#C5E8E7" : "#123E46",
+                    clipPath: BENTO_CUT,
+                  }}
+                >
 
-              <div className="relative z-10 flex min-w-0 max-w-[60%] sm:max-w-[62%] flex-1 flex-col justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* Content */}
+                  <div className="relative z-10 flex h-full flex-col items-start p-4 sm:p-5">
                     <span
-                      style={{ color: isLight ? "#1F5233" : "#A8DAB5" }}
-                      className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums"
+                      className="text-[10px] font-bold tracking-[0.18em] uppercase"
+                      style={{ color: isLight ? "#246B69" : "#75D9D1" }}
                     >
-                      <img
-                        src="/assets/icons/energy.png"
-                        alt=""
-                        className="h-5 w-5 shrink-0 object-contain"
-                      />
-                      {userEnergy}/{userMaxEnergy} Energy
+                      Multiplayer
                     </span>
-                    {winStreak > 0 && (
-                      <span
-                        style={{
-                          backgroundColor: isLight ? "#FFDEA6" : "#4D3800",
-                          color: isLight ? "#261900" : "#FFDF9E",
-                        }}
-                        className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                      >
-                        {winStreak}W Streak
-                      </span>
-                    )}
-                  </div>
-                  <h2
-                    style={{ color: isLight ? "#0B2917" : "#FFFFFF" }}
-                    className="mt-1.5 inline-flex items-center gap-2 font-display text-3xl font-black uppercase italic leading-none tracking-tight"
-                  >
-                    <Swords size={24} style={{ color: isLight ? "#146C2E" : "#8CE0A8" }} />
-                    <span>Battle</span>
-                  </h2>
-                  <p
-                    style={{ color: isLight ? "#245739" : "#A8DAB5" }}
-                    className="mt-1 text-xs"
-                  >
-                    Challenge online players or ranked bot rivals.
-                  </p>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenPvp ? onOpenPvp() : onNavigate("battle")
-                    }
-                    style={{
-                      backgroundColor: isLight ? "#146C2E" : "#EC008C",
-                      color: "#FFFFFF",
-                    }}
-                    className={`inline-flex h-10 items-center justify-center gap-2 px-4 text-xs font-black uppercase tracking-wider hover:brightness-110 cursor-pointer transition-transform active:scale-[0.98] ${BTN_CUT}`}
-                  >
-                    <Globe size={14} />
-                    <span>Online PvP</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("battle")}
-                    style={{
-                      backgroundColor: isLight ? "#B8E1C5" : "#284B37",
-                      color: isLight ? "#0B2917" : "#E3F6E9",
-                    }}
-                    className={`inline-flex h-10 items-center justify-center gap-2 px-4 text-xs font-bold uppercase tracking-wider hover:brightness-95 cursor-pointer transition-transform active:scale-[0.98] ${BTN_CUT}`}
-                  >
-                    <Bot size={14} />
-                    <span>Bot Rivals</span>
-                  </button>
-                </div>
+                    <h3
+                      className="absolute left-32 top-[235px] -rotate-90 origin-top-left whitespace-nowrap text-[23px] sm:text-[27px] font-black leading-none tracking-[0.12em]"
+                      style={{ color: isLight ? "#103D3B" : "#E2FFFC" }}
+                    >
+                      ONLINE PVP
+                    </h3>
+
+                    <p
+                      className="mt-3 max-w-[120px] text-xs font-medium leading-relaxed"
+                      style={{ color: isLight ? "#285B59" : "#B2D8D5" }}
+                    >
+                      Battle Live players.
+                    </p>
+
+                    <div className="mt-auto left-36 flex items-center gap-2">
+                      <span
+                        className="w-26 text-[11px] font-extrabold tracking-wider uppercase"
+                        style={{ color: isLight ? "#103D3B" : "#FFFFFF" }}
+                      >
+                        {/*Play now*/}
+                      </span>
+                      <span
+                        className="h-[2px] w-7 transition-all duration-200 group-hover:w-11"
+                        style={{ background: isLight ? "#103D3B" : "#75D9D1" }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Character artwork */}
+                  <img
+                    src="/public/assets/temp/online.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute right-[26%] bottom-0 h-[78%] w-[75%] object-contain object-bottom pointer-events-none select-none transition-transform duration-300 group-hover:scale-105"
+                  />
+
+                </button>
+
+                {/* BOT RIVALS */}
+                <button
+                  type="button"
+                  onClick={() => onNavigate("battle")}
+                  className={`group relative flex-1 min-w-0 h-[300px] sm:h-[330px] overflow-hidden text-left transition-transform duration-200 hover:-translate-y-1 active:scale-[0.98] ${BENTO_CUT}`}
+                  style={{
+                    background: isLight ? "#DDD5F4" : "#302653",
+                    clipPath: BENTO_CUT,
+                  }}
+                >
+                  {/* Character artwork */}
+                  <img
+                    src="/public/assets/temp/bot.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute right-[-12%] bottom-0 h-[78%] w-[75%] object-contain object-bottom pointer-events-none select-none transition-transform duration-300 group-hover:scale-105"
+                  />
+
+                  {/* Content */}
+                  <div className="relative z-10 flex h-full flex-col items-start p-4 sm:p-5">
+                    <span
+                      className="text-[10px] font-bold tracking-[0.18em] uppercase"
+                      style={{ color: isLight ? "#65518F" : "#C4A9FF" }}
+                    >
+                      Practice mode
+                    </span>
+
+                    <h3
+                      className="absolute left-5 top-[235px] -rotate-90 origin-top-left whitespace-nowrap text-[23px] sm:text-[27px] font-black leading-none tracking-[0.12em]"
+                      style={{ color: isLight ? "#352454" : "#F0E9FF" }}
+                    >
+                      BOT RIVALS
+                    </h3>
+
+                    <p
+                      className="mt-3 max-w-[120px] text-xs font-medium leading-relaxed"
+                      style={{ color: isLight ? "#594875" : "#C8BDE0" }}
+                    >
+                      Battle AI opponents.
+                    </p>
+
+                    <div className="mt-auto flex items-center gap-2">
+                      {/*<span
+                        className="text-[11px] font-extrabold tracking-wider uppercase"
+                        style={{ color: isLight ? "#352454" : "#FFFFFF" }}
+                      >
+                        Play now
+                      </span>*/}
+                      <span
+                        className="h-[2px] w-7 transition-all duration-200 group-hover:w-11"
+                        style={{ background: isLight ? "#352454" : "#C4A9FF" }}
+                      />
+                    </div>
+                  </div>
+                </button>
               </div>
             </section>
 
@@ -1227,9 +1281,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("season")}
               style={{
                 animationDelay: "140ms",
-                background: isLight
-                  ? "#FFDAD6"
-                  : "linear-gradient(135deg, #B91C68 0%, #580D34 100%)",
+                backgroundColor: isLight ? "#FFDAD6" : "#4A1525",
                 color: isLight ? "#410002" : "#FFFFFF",
               }}
               className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[184px] items-center justify-between gap-3 p-4 lg:p-5 text-left lg:col-span-4 lg:min-h-[196px] cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
@@ -1239,7 +1291,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   src={seasonVillainUrl}
                   alt={seasonVillainName ?? "Season Boss"}
                   referrerPolicy="no-referrer"
-                  className="pointer-events-none absolute bottom-0 left-1 h-[104%] w-[44%] select-none object-contain object-bottom"
+                  className="pointer-events-none absolute bottom-0 left-1 h-[90%] w-[35%] select-none object-contain object-bottom"
                 />
               )}
               <div className="relative z-10 ml-auto flex min-w-0 max-w-[58%] flex-col items-end text-right gap-1">
@@ -1299,10 +1351,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("profile")}
               style={{
                 animationDelay: "190ms",
-                background: isLight
-                  ? "#FFFFFF"
-                  : "linear-gradient(135deg, #272B3A 0%, #141720 100%)",
-                borderColor: isLight ? "#DFE3EC" : "#343A4F",
+                backgroundColor: isLight ? "#FFFFFF" : "#171A23",
+                borderColor: isLight ? "#DFE3EC" : "#282E3F",
                 color: isLight ? "#14171F" : "#FFFFFF",
               }}
               className={`bento-enter relative overflow-hidden col-span-2 lg:col-span-6 flex min-h-[172px] flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
@@ -1311,7 +1361,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 src="/assets/temp/359ab740-01b0-4fb3-9b4e-781f3d2642a4.png"
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 right-0 h-[102%] w-[35%] select-none object-contain object-bottom"
+                className="pointer-events-none absolute bottom-0 right-0 h-[90%] w-[35%] select-none object-contain object-bottom"
               />
               <div className="relative z-10 flex max-w-[64%] items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -1321,7 +1371,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   >
                     Player Progression
                   </div>
-                  <div className="mt-1 flex items-baseline gap-2.5">
+                  <div className="mt-1 flex flex-col items-baseline gap-2.5">
                     <span
                       style={{ color: isLight ? "#14171F" : "#FFFFFF" }}
                       className="font-display text-[40px] font-black italic leading-none tracking-tight tabular-nums"
@@ -1350,7 +1400,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     alt=""
                     className="h-3.5 w-3.5 rounded-full object-cover"
                   />
-                  <span>{rankName || "Contender"}</span>
+                  {/*<span>{rankName || "Contender"}</span>*/}
                 </span>
               </div>
 
@@ -1390,10 +1440,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("collection")}
               style={{
                 animationDelay: "240ms",
-                background: isLight
-                  ? "#E4D7FF"
-                  : "linear-gradient(135deg, #5B21B6 0%, #2E1065 100%)",
-                borderColor: isLight ? "#C9B4F8" : "#7C3AED",
+                backgroundColor: isLight ? "#E4D7FF" : "#2B1D42",
+                borderColor: isLight ? "#C9B4F8" : "#432E66",
                 color: isLight ? "#21005D" : "#FFFFFF",
               }}
               className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
@@ -1473,10 +1521,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("battle")}
               style={{
                 animationDelay: "265ms",
-                background: isLight
-                  ? "#D1E2FC"
-                  : "linear-gradient(135deg, #1D4ED8 0%, #0F2557 100%)",
-                borderColor: isLight ? "#ABC7F5" : "#3B82F6",
+                backgroundColor: isLight ? "#D1E2FC" : "#142642",
+                borderColor: isLight ? "#ABC7F5" : "#233E6B",
                 color: isLight ? "#041E49" : "#FFFFFF",
               }}
               className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
@@ -1541,10 +1587,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("shop")}
               style={{
                 animationDelay: "290ms",
-                background: isLight
-                  ? "#E9C35C"
-                  : "linear-gradient(135deg, #D97706 0%, #78350F 100%)",
-                borderColor: isLight ? "#CFA53A" : "#F59E0B",
+                backgroundColor: isLight ? "#E9C35C" : "#38290A",
+                borderColor: isLight ? "#CFA53A" : "#594112",
                 color: isLight ? "#241A00" : "#FFFFFF",
               }}
               className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
@@ -1641,10 +1685,8 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => setContractsOpen(true)}
               style={{
                 animationDelay: "340ms",
-                background: isLight
-                  ? "#C9E8AC"
-                  : "linear-gradient(135deg, #15803D 0%, #064E3B 100%)",
-                borderColor: isLight ? "#A7CF82" : "#22C55E",
+                backgroundColor: isLight ? "#C9E8AC" : "#172E15",
+                borderColor: isLight ? "#A7CF82" : "#284D24",
                 color: isLight ? "#122106" : "#FFFFFF",
               }}
               className={`bento-enter col-span-1 lg:col-span-3 flex flex-col justify-between gap-2.5 border p-4 lg:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] ${BENTO_CUT}`}
@@ -1732,9 +1774,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("gang")}
               style={{
                 animationDelay: "390ms",
-                background: isLight
-                  ? "#F2C6CC"
-                  : "linear-gradient(135deg, #BE123C 0%, #5E0A21 100%)",
+                backgroundColor: isLight ? "#F2C6CC" : "#3E141F",
                 color: isLight ? "#3B0912" : "#FFFFFF",
               }}
               className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[158px] flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
@@ -1743,7 +1783,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 src="/assets/temp/451710e2-f607-4433-bead-6907c17c49ff.png"
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 right-1 h-[102%] w-[34%] select-none object-contain object-bottom"
+                className="pointer-events-none absolute bottom-0 right-1 h-[92%] w-[34%] select-none object-contain object-bottom"
               />
               <div className="relative z-10 flex max-w-[64%] items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -1790,9 +1830,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onClick={() => onNavigate("stories")}
               style={{
                 animationDelay: "440ms",
-                background: isLight
-                  ? "#B7E2DF"
-                  : "linear-gradient(135deg, #0F766E 0%, #083B38 100%)",
+                backgroundColor: isLight ? "#B7E2DF" : "#0F3331",
                 color: isLight ? "#062A28" : "#FFFFFF",
               }}
               className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[158px] flex-col justify-between p-4 lg:p-5 text-left lg:col-span-6 cursor-pointer transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] ${BENTO_CUT}`}
@@ -1801,7 +1839,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 src="/assets/temp/fade90b8-5fe4-4e2c-ba44-75d6154c568a.png"
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 left-1 h-[102%] w-[34%] select-none object-contain object-bottom"
+                className="pointer-events-none absolute bottom-0 left-1 h-[92%] w-[34%] select-none object-contain object-bottom"
               />
               <div className="relative z-10 ml-auto flex max-w-[64%] items-center justify-end gap-2 text-right">
                 <div className="flex items-center gap-1.5">
