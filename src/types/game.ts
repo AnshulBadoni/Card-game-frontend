@@ -52,6 +52,7 @@ export interface Performer {
   price: number;
   attributes: PerformerAttributes;
   portraitUrl: string;
+  levelPortraits?: { level: number; imageUrl: string }[];
   winVideoUrl?: string;
   loseVideoUrl?: string;
   winVideoUrls?: string[];
@@ -118,6 +119,7 @@ export interface BotOpponent {
   deckCardIds: string[];
   rewardCoins: number;
   rewardExp: number;
+  maxStakeCoins?: number;
   dialogue: {
     intro: string;
     onWin: string;
@@ -167,6 +169,7 @@ export interface StoryChapter {
   unlockLevel: number;
   rewardCoins: number;
   rewardExp: number;
+  maxStakeCoins?: number;
   rewardCardId?: string | null;
   nodes: StoryNode[];
   specialDialogues?: StorySpecialDialogue[];

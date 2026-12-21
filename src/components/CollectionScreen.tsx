@@ -40,6 +40,7 @@ import {
 } from "../utils/feedback";
 import { loadBentoSettings, saveBentoSetting } from "../utils/bentoSettings";
 import { buildCardGalleryEntries } from "../utils/galleryEntries";
+import { parseVideoUrlAndStart } from "../utils/videoTimestamp";
 import type { ColorMode } from "../utils/theme";
 import { DeckBuilderModal } from "./DeckBuilderModal";
 import { SocialCollectionHubModal } from "./SocialCollectionHubModal";
@@ -722,140 +723,319 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
 
   // Standalone full-page gallery showcase when a model is opened
   if (tab === "cards" && showScenesView && galleryChar) {
-    const progChar = sceneGallery.find((c) => c.cardId === galleryChar.id);
-    const cardLv = galleryChar.cardLevel ?? 1;
-    const { entries, unlockedEntries } = buildCardGalleryEntries(galleryChar, progChar);
+    const liveGalleryChar = ownedCards.find((c) => c.id === galleryChar.id) ?? galleryChar;
+    const progChar = sceneGallery.find((c) => c.cardId === liveGalleryChar.id);
+    const cardLv = liveGalleryChar.cardLevel ?? 1;
+    const { entries, unlockedEntries } = buildCardGalleryEntries(liveGalleryChar, progChar);
     const safeIdx = Math.min(activeClipIdx, Math.max(0, unlockedEntries.length - 1));
     const currentClip = unlockedEntries[safeIdx] ?? unlockedEntries[0];
 
     return (
-      <main className="flex-1 min-h-0 overflow-y-auto touch-pan-y bg-transparent text-white">
-        <div className="mx-auto max-w-6xl space-y-4 px-3 sm:px-6 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setGalleryChar(null)}
-              className={`inline-flex items-center gap-1.5 border border-[#252830] bg-[#101216] px-4 py-2 text-xs font-black italic uppercase tracking-wider text-white hover:border-[var(--accent)] cursor-pointer ${CTA_CUT}`}
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Back to Gallery</span>
-            </button>
-            <span className={`border border-[var(--accent)]/40 bg-[#101216] px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-[var(--accent)] ${CUT_SM}`}>
-              {unlockedEntries.length}/{entries.length} Unlocked
+    <main className="flex min-h-0 flex-1 flex-col overflow-y-auto touch-pan-y bg-[#08090c] text-zinc-100 lg:overflow-hidden">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-5 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:min-h-0 lg:gap-6 lg:px-8 lg:pb-8 lg:pt-6">
+
+        {/* Top bar */}
+        <header className="flex shrink-0 items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => setGalleryChar(null)}
+            className={`group inline-flex h-10 cursor-pointer items-center gap-2 border border-[#262a33] bg-[#101217] px-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-300 transition hover:border-[var(--accent)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${CTA_CUT}`}
+          >
+            <ChevronLeft className="h-4 w-4 transition group-hover:-translate-x-0.5" />
+            Back
+          </button>
+
+          <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+            <span className="hidden uppercase tracking-[0.18em] md:inline">Character Archive</span>
+            <span className="hidden h-3 w-px bg-zinc-800 md:inline-block" />
+            <span className="font-semibold tabular-nums text-zinc-200">
+              {unlockedEntries.length} / {entries.length}
+              <span className="ml-1.5 font-normal text-zinc-500">unlocked</span>
             </span>
           </div>
+        </header>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] gap-5 items-start">
-            <div className={`relative overflow-hidden border border-[#252830] bg-black h-[56vh] sm:h-[64vh] lg:h-[74vh] w-full flex items-center justify-center ${CUT_SM}`}>
-              {currentClip?.isVideo && currentClip.url ? (
-                <video
-                  key={currentClip.url}
-                  src={currentClip.url}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="h-full w-full object-contain"
-                />
-              ) : (
+        {/* Character heading */}
+        <section className="flex shrink-0 flex-col gap-2 border-b border-[#20242d] pb-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="border border-[var(--accent)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--accent)]">
+                {galleryChar.rarity}
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+                Level {cardLv}
+              </span>
+            </div>
+            <h1 className="mt-3 break-words text-2xl font-black uppercase leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl">
+              {galleryChar.name}
+            </h1>
+          </div>
+          <p className="text-xs text-zinc-500 sm:text-right">Select a memory to revisit</p>
+        </section>
+
+        {/* Viewer + details, gallery panel */}
+        <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_380px]">
+
+          {/* Stage */}
+          <section className="flex min-w-0 flex-col gap-3 lg:min-h-0">
+            <div
+              className={`relative aspect-[4/3] w-full overflow-hidden border border-[#262a33] bg-black sm:aspect-[16/9] lg:aspect-auto lg:min-h-0 lg:flex-1 ${CUT_SM}`}
+            >
+              {currentClip?.isVideo && currentClip.url ? (() => {
+                const { baseUrl, startSeconds } = parseVideoUrlAndStart(currentClip.url);
+                return (
+                  <video
+                    key={currentClip.url}
+                    src={baseUrl}
+                    controls={false}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      if (startSeconds > 0) e.currentTarget.currentTime = startSeconds;
+                    }}
+                    className="absolute inset-0 h-full w-full object-contain"
+                  />
+                );
+              })() : (
                 <img
                   src={currentClip?.url ?? galleryChar.portraitUrl}
                   alt={galleryChar.name}
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-contain"
+                  className="absolute inset-0 h-full w-full object-contain"
                 />
               )}
-              {unlockedEntries.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveClipIdx(
-                        (safeIdx - 1 + unlockedEntries.length) % unlockedEntries.length
-                      )
-                    }
-                    aria-label="Previous clip"
-                    className={`absolute left-3 top-1/2 -translate-y-1/2 grid h-10 w-10 place-items-center border border-[#252830] bg-black/75 text-white hover:border-[var(--accent)] cursor-pointer ${CUT_SM}`}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveClipIdx((safeIdx + 1) % unlockedEntries.length)
-                    }
-                    aria-label="Next clip"
-                    className={`absolute right-3 top-1/2 -translate-y-1/2 grid h-10 w-10 place-items-center border border-[#252830] bg-black/75 text-white hover:border-[var(--accent)] cursor-pointer ${CUT_SM}`}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </>
-              )}
+
+              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 sm:p-4">
+                <span className="border border-white/10 bg-black/70 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-200 backdrop-blur-sm">
+                  {currentClip?.isVideo ? "Motion scene" : "Artwork"}
+                </span>
+                <span className="border border-white/10 bg-black/70 px-2.5 py-1.5 text-[10px] font-semibold tabular-nums text-zinc-200 backdrop-blur-sm">
+                  {String(safeIdx + 1).padStart(2, "0")} / {String(unlockedEntries.length).padStart(2, "0")}
+                </span>
+              </div>
             </div>
 
-            <div className="space-y-4">
-              <div className={`border border-[#252830] bg-[#101216] p-4 ${CUT_SM}`}>
-                <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">
-                  {galleryChar.rarity} · Card Lv.{cardLv}
-                </div>
-                <h1
-                  style={{ color: "#FFFFFF" }}
-                  className="mt-0.5 font-display text-2xl sm:text-3xl font-black italic uppercase"
-                >
-                  {galleryChar.name}
-                </h1>
-                <p className="mt-1 text-xs text-zinc-400">
-                  {currentClip?.label ?? "Portrait"} ({safeIdx + 1} of {unlockedEntries.length} unlocked)
+            {/* Caption + navigation */}
+            <div className="flex shrink-0 items-center justify-between gap-3 border border-[#262a33] bg-[#0d0f14] px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+                  Now viewing
+                </p>
+                <p className="mt-1 truncate text-sm font-semibold text-white sm:text-base">
+                  {currentClip?.label ?? "Portrait"}
                 </p>
               </div>
 
-              <div className={`border border-[#252830] bg-[#101216] p-4 space-y-2.5 ${CUT_SM}`}>
-                <div className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">
-                  Gallery Scenes
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {entries.map((entry, idx) => {
-                    const unlockedIdx = entry.unlocked
-                      ? unlockedEntries.findIndex(
-                          (u) => u.label === entry.label && u.url === entry.url
-                        )
-                      : -1;
-                    const isActive = entry.unlocked && unlockedIdx === safeIdx;
-                    return (
-                      <button
-                        key={`${entry.label}-${idx}`}
-                        type="button"
-                        disabled={!entry.unlocked}
-                        onClick={() => {
-                          if (entry.unlocked && unlockedIdx >= 0) {
-                            setActiveClipIdx(unlockedIdx);
-                          }
-                        }}
-                        className={`inline-flex items-center justify-between gap-1.5 border px-3 py-2.5 text-[11px] font-black italic uppercase tracking-wider transition ${CUT_SM} ${
-                          !entry.unlocked
-                            ? "border-[#252830] bg-[#12141a] text-zinc-500 grayscale opacity-60 cursor-not-allowed"
-                            : isActive
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)] cursor-pointer"
-                            : "border-[#252830] bg-[#15171c] text-zinc-200 hover:border-[var(--accent)] cursor-pointer"
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1.5 truncate">
-                          {!entry.unlocked && <Lock className="h-3 w-3 shrink-0 text-amber-400" />}
-                          <span className="truncate">{entry.label}</span>
-                        </span>
-                        {!entry.unlocked && (
-                          <span className="shrink-0 text-[9px] text-amber-300/90">
-                            Lv.{entry.requiredLevel}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Previous scene"
+                  disabled={unlockedEntries.length <= 1}
+                  onClick={() =>
+                    setActiveClipIdx(
+                      (safeIdx - 1 + unlockedEntries.length) % unlockedEntries.length
+                    )
+                  }
+                  className="grid h-11 w-11 cursor-pointer place-items-center border border-[#2a2f3a] bg-[#11141a] text-zinc-300 transition hover:border-[var(--accent)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-[#2a2f3a] disabled:hover:text-zinc-300 sm:h-10 sm:w-10"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next scene"
+                  disabled={unlockedEntries.length <= 1}
+                  onClick={() =>
+                    setActiveClipIdx((safeIdx + 1) % unlockedEntries.length)
+                  }
+                  className="grid h-11 w-11 cursor-pointer place-items-center border border-[#2a2f3a] bg-[#11141a] text-zinc-300 transition hover:border-[var(--accent)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-[#2a2f3a] disabled:hover:text-zinc-300 sm:h-10 sm:w-10"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
-          </div>
+          </section>
+
+          {/* Side panel */}
+          <aside className="flex min-w-0 flex-col gap-4 lg:min-h-0">
+
+            {/* Scene details */}
+            <div className="shrink-0 border border-[#262a33] bg-[#0d0f14]">
+              <div className="border-b border-[#20242d] px-4 py-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                  Scene details
+                </p>
+                <h3 className="mt-1.5 line-clamp-2 break-words text-sm font-bold leading-snug text-white">
+                  {currentClip?.label ?? "Portrait"}
+                </h3>
+              </div>
+
+              <dl className="grid grid-cols-4 divide-x divide-[#20242d]">
+                <div className="px-3 py-3">
+                  <dt className="text-[9px] uppercase tracking-wider text-zinc-500">Scene</dt>
+                  <dd className="mt-1 text-sm font-semibold tabular-nums text-white">
+                    {String(safeIdx + 1).padStart(2, "0")}
+                  </dd>
+                </div>
+                <div className="px-3 py-3">
+                  <dt className="text-[9px] uppercase tracking-wider text-zinc-500">Type</dt>
+                  <dd className="mt-1 text-sm font-semibold text-white">
+                    {currentClip?.isVideo ? "Motion" : "Still"}
+                  </dd>
+                </div>
+                <div className="px-3 py-3">
+                  <dt className="text-[9px] uppercase tracking-wider text-zinc-500">Unlocked</dt>
+                  <dd className="mt-1 text-sm font-semibold tabular-nums text-white">
+                    {unlockedEntries.length}
+                  </dd>
+                </div>
+                <div className="px-3 py-3">
+                  <dt className="text-[9px] uppercase tracking-wider text-zinc-500">Locked</dt>
+                  <dd className="mt-1 text-sm font-semibold tabular-nums text-zinc-400">
+                    {entries.length - unlockedEntries.length}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Gallery */}
+            <div className="flex flex-col border border-[#262a33] bg-[#0d0f14] lg:min-h-0 lg:flex-1">
+              <div className="shrink-0 border-b border-[#20242d] px-4 py-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                      Collection
+                    </p>
+                    <h2 className="mt-1 text-sm font-black uppercase tracking-wide text-white">
+                      Scene Gallery
+                    </h2>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-zinc-300">
+                    {unlockedEntries.length}
+                    <span className="text-zinc-600"> / {entries.length}</span>
+                  </span>
+                </div>
+
+                <div className="mt-3 h-1 overflow-hidden bg-[#1c2028]">
+                  <div
+                    className="h-full bg-[var(--accent)] transition-all duration-500"
+                    style={{
+                      width: `${entries.length > 0
+                        ? (unlockedEntries.length / entries.length) * 100
+                        : 0}%`
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 content-start gap-3 p-3 sm:grid-cols-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:grid-cols-2">
+                {entries.map((entry, idx) => {
+                  const unlockedIdx = entry.unlocked
+                    ? unlockedEntries.findIndex(
+                        (u) => u.label === entry.label && u.url === entry.url
+                      )
+                    : -1;
+                  const isActive = entry.unlocked && unlockedIdx === safeIdx;
+
+                  return (
+                    <button
+                      key={`${entry.label}-${idx}`}
+                      type="button"
+                      disabled={!entry.unlocked}
+                      aria-current={isActive ? "true" : undefined}
+                      aria-label={
+                        entry.unlocked
+                          ? `View ${entry.label}`
+                          : `Locked scene, requires level ${entry.requiredLevel}`
+                      }
+                      onClick={() => {
+                        if (entry.unlocked && unlockedIdx >= 0) {
+                          setActiveClipIdx(unlockedIdx);
+                        }
+                      }}
+                      className={`group flex min-w-0 flex-col overflow-hidden border text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                        !entry.unlocked
+                          ? "cursor-not-allowed border-[#1a1d24] bg-[#0b0c10]"
+                          : isActive
+                            ? "cursor-pointer border-[var(--accent)] bg-[#0d0f14]"
+                            : "cursor-pointer border-[#262a33] bg-[#0d0f14] hover:-translate-y-0.5 hover:border-zinc-600"
+                      } ${CUT_SM}`}
+                    >
+                      <span className="relative block aspect-[4/3] overflow-hidden bg-[#0b0d11]">
+                        {entry.unlocked && !entry.isVideo && entry.url ? (
+                          <img
+                            src={entry.url}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                          />
+                        ) : entry.unlocked ? (
+                          <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#1a1d24] to-[#0b0d11]">
+                            <span className="grid h-9 w-9 place-items-center border border-[var(--accent)] text-xs text-[var(--accent)]">
+                              ▶
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="absolute inset-0 bg-[repeating-linear-gradient(135deg,#0b0c10_0px,#0b0c10_10px,#0f1117_10px,#0f1117_20px)]" />
+                        )}
+
+                        <span className="absolute left-2 top-2 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+
+                        {isActive && (
+                          <span className="absolute right-2 top-2 bg-[var(--accent)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--accent-fg)]">
+                            Viewing
+                          </span>
+                        )}
+
+                        {!entry.unlocked && (
+                          <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#08090c]/85">
+                            <Lock className="h-4 w-4 text-zinc-500" />
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                              Level {entry.requiredLevel}
+                            </span>
+                          </span>
+                        )}
+                      </span>
+
+                      <span className="block px-3 py-2.5">
+                        <span
+                          className={`block truncate text-xs font-semibold ${
+                            !entry.unlocked
+                              ? "text-zinc-600"
+                              : isActive
+                                ? "text-[var(--accent)]"
+                                : "text-zinc-200"
+                          }`}
+                        >
+                          {entry.unlocked ? entry.label : "Locked memory"}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
+                          {entry.unlocked
+                            ? entry.isVideo
+                              ? "Motion scene"
+                              : "Illustration"
+                            : `Unlocks at level ${entry.requiredLevel}`}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="shrink-0 border-t border-[#20242d] px-4 py-3">
+                <p className="text-[11px] leading-relaxed text-zinc-500">
+                  New scenes are revealed as this card levels up.
+                </p>
+              </div>
+            </div>
+          </aside>
         </div>
-      </main>
+      </div>
+    </main>
     );
   }
 
@@ -2373,13 +2553,13 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               </div>
             )}
 
-            {/* Gold Card Level Upgrade */}
+            {/* Shard Card Level Upgrade */}
             <div className="border border-[#252830] bg-[#101216] p-3 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-white">
                   Card Level {popupCard.cardLevel ?? 1} / {popupCard.maxCardLevel ?? 1}
                 </span>
-                <span className="text-[11px] text-zinc-400">
+                <span className="text-[11px] text-fuchsia-300 font-semibold">
                   {(popupCard.unlockedSceneIds ?? []).length} scenes unlocked
                 </span>
               </div>
@@ -2413,52 +2593,63 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                 </div>
               ) : (popupCard.cardLevel ?? 1) < (popupCard.maxCardLevel ?? 1) &&
               popupCard.nextUpgradeCost != null ? (
-                <button
-                  type="button"
-                  disabled={upgradingCardLevel}
-                  onClick={async () => {
-                    setUpgradingCardLevel(true);
-                    setUpgradeCardError(null);
-                    setUpgradeSuccessMsg(null);
-                    try {
-                      const res = await api.progression.upgradeCard(
-                        popupCard.id,
-                        `cupg-${popupCard.id}-${Date.now()}`
-                      );
-                      const msg =
-                        res.newlyUnlockedScenes.length > 0
-                          ? `Upgraded to Lv.${res.cardLevel}! Unlocked: ${res.newlyUnlockedScenes.map((s) => s.name).join(", ")}`
-                          : `Upgraded to Card Lv.${res.cardLevel} (-${res.goldSpent}G)`;
-                      setUpgradeSuccessMsg(msg);
-                      onUserUpdated?.(res.user, msg);
-                      setPopupCard({
-                        ...popupCard,
-                        cardLevel: res.cardLevel,
-                        maxCardLevel: res.maxCardLevel,
-                        nextUpgradeCost: res.nextUpgradeCost,
-                        unlockedSceneIds: res.unlockedSceneIds,
-                      });
-                      playLevelUpChime();
-                      setCelebrateUpgrade(true);
-                      await onRefreshData?.();
-                      api.progression
-                        .getScenes()
-                        .then((scenesRes) => setSceneGallery(scenesRes.characters))
-                        .catch(() => {});
-                    } catch (err) {
-                      setUpgradeCardError(
-                        err instanceof Error ? err.message : "Upgrade failed"
-                      );
-                    } finally {
-                      setUpgradingCardLevel(false);
-                    }
-                  }}
-                  className="w-full py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-black text-xs font-black uppercase tracking-wider cursor-pointer transition"
-                >
-                  {upgradingCardLevel
-                    ? "Upgrading..."
-                    : `Upgrade Card Lv.${(popupCard.cardLevel ?? 1) + 1} (${popupCard.nextUpgradeCost}G)`}
-                </button>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>Required Shards</span>
+                    <span className={userShards >= popupCard.nextUpgradeCost ? "text-fuchsia-300 font-bold" : "text-rose-400 font-bold"}>
+                      {userShards} / {popupCard.nextUpgradeCost} Shards
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={upgradingCardLevel || userShards < popupCard.nextUpgradeCost}
+                    onClick={async () => {
+                      setUpgradingCardLevel(true);
+                      setUpgradeCardError(null);
+                      setUpgradeSuccessMsg(null);
+                      try {
+                        const res = await api.progression.upgradeCard(
+                          popupCard.id,
+                          `cupg-${popupCard.id}-${Date.now()}`
+                        );
+                        const spentShards = res.shardSpent ?? popupCard.nextUpgradeCost;
+                        const msg =
+                          res.newlyUnlockedScenes.length > 0
+                            ? `Upgraded to Lv.${res.cardLevel}! Unlocked: ${res.newlyUnlockedScenes.map((s) => s.name).join(", ")}`
+                            : `Upgraded to Card Lv.${res.cardLevel} (-${spentShards} Shards)`;
+                        setUpgradeSuccessMsg(msg);
+                        onUserUpdated?.(res.user, msg);
+                        setPopupCard({
+                          ...popupCard,
+                          cardLevel: res.cardLevel,
+                          maxCardLevel: res.maxCardLevel,
+                          nextUpgradeCost: res.nextUpgradeCost,
+                          unlockedSceneIds: res.unlockedSceneIds,
+                        });
+                        playLevelUpChime();
+                        setCelebrateUpgrade(true);
+                        await onRefreshData?.();
+                        api.progression
+                          .getScenes()
+                          .then((scenesRes) => setSceneGallery(scenesRes.characters))
+                          .catch(() => {});
+                      } catch (err) {
+                        setUpgradeCardError(
+                          err instanceof Error ? err.message : "Upgrade failed"
+                        );
+                      } finally {
+                        setUpgradingCardLevel(false);
+                      }
+                    }}
+                    className="w-full py-2 bg-fuchsia-500 hover:bg-fuchsia-400 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider cursor-pointer disabled:cursor-not-allowed transition"
+                  >
+                    {upgradingCardLevel
+                      ? "Upgrading..."
+                      : userShards < popupCard.nextUpgradeCost
+                        ? `Need ${popupCard.nextUpgradeCost} Shards`
+                        : `Upgrade Card Lv.${(popupCard.cardLevel ?? 1) + 1} (${popupCard.nextUpgradeCost} Shards)`}
+                  </button>
+                </div>
               ) : (
                 <div className="text-[11px] text-amber-300/90">
                   Max Card Level reached for your Account Level. Level up your account to unlock higher card upgrades.
@@ -2553,15 +2744,21 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {/\.(mp4|webm|mov)(\?|$)/i.test(replayScene.assetUrl) ? (
-              <video
-                src={replayScene.assetUrl}
-                controls
-                autoPlay
-                loop
-                className="w-full max-h-[65vh] rounded bg-black"
-              />
-            ) : (
+            {/\.(mp4|webm|mov)(\?|$|#)/i.test(replayScene.assetUrl) ? (() => {
+              const { baseUrl, startSeconds } = parseVideoUrlAndStart(replayScene.assetUrl);
+              return (
+                <video
+                  src={baseUrl}
+                  controls
+                  autoPlay
+                  loop
+                  onLoadedMetadata={(e) => {
+                    if (startSeconds > 0) e.currentTarget.currentTime = startSeconds;
+                  }}
+                  className="w-full max-h-[65vh] rounded bg-black"
+                />
+              );
+            })() : (
               <img
                 src={replayScene.assetUrl}
                 alt={replayScene.name}

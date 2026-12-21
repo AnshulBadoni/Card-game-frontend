@@ -1,20 +1,22 @@
 import React, { useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
+import { parseVideoUrlAndStart } from "../utils/videoTimestamp";
 
-function toYouTubeEmbed(url: string, muted: boolean): string | null {
+function toYouTubeEmbed(url: string, muted: boolean, startSeconds = 0): string | null {
   try {
     const u = new URL(url);
     const muteParam = muted ? 1 : 0;
+    const startParam = startSeconds > 0 ? `&start=${Math.floor(startSeconds)}` : "";
     if (u.hostname.includes("youtu.be")) {
       const id = u.pathname.replace("/", "");
       return id
-        ? `https://www.youtube.com/embed/${id}?autoplay=1&mute=${muteParam}&controls=0&disablekb=1&modestbranding=1&rel=0&loop=1&playlist=${id}`
+        ? `https://www.youtube.com/embed/${id}?autoplay=1&mute=${muteParam}${startParam}&controls=0&disablekb=1&modestbranding=1&rel=0&loop=1&playlist=${id}`
         : null;
     }
     if (u.hostname.includes("youtube.com")) {
       const id = u.searchParams.get("v");
       return id
-        ? `https://www.youtube.com/embed/${id}?autoplay=1&mute=${muteParam}&controls=0&disablekb=1&modestbranding=1&rel=0&loop=1&playlist=${id}`
+        ? `https://www.youtube.com/embed/${id}?autoplay=1&mute=${muteParam}${startParam}&controls=0&disablekb=1&modestbranding=1&rel=0&loop=1&playlist=${id}`
         : null;
     }
   } catch {
@@ -29,8 +31,15 @@ export const MediaPlayer: React.FC<{ url: string; className?: string }> = ({
 }) => {
   const [muted, setMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const yt = toYouTubeEmbed(url, muted);
+  const { baseUrl, startSeconds } = parseVideoUrlAndStart(url);
+  const yt = toYouTubeEmbed(baseUrl, muted, startSeconds);
   const isAbsolute = className.includes("absolute");
+
+  const seekToStart = () => {
+    if (videoRef.current && startSeconds > 0) {
+      videoRef.current.currentTime = startSeconds;
+    }
+  };
 
   const toggleMute = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -60,13 +69,14 @@ export const MediaPlayer: React.FC<{ url: string; className?: string }> = ({
       ) : (
         <video
           ref={videoRef}
-          src={url}
+          src={baseUrl}
           autoPlay
           muted={muted}
           playsInline
           loop
           controls={false}
           disablePictureInPicture
+          onLoadedMetadata={seekToStart}
           onContextMenu={(e) => e.preventDefault()}
           className="w-full h-full object-cover pointer-events-none"
         />

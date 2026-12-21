@@ -750,6 +750,24 @@ export const BotStudio: React.FC<Props> = ({
                     }
                   />
                 </label>
+
+                <label>
+                  <span className={LABEL}>Max Gold Stake (0 = Auto)</span>
+                  <select
+                    className={`${INPUT} mt-1`}
+                    value={draft.maxStakeCoins ?? 0}
+                    onChange={(e) =>
+                      update("maxStakeCoins", Number(e.target.value))
+                    }
+                  >
+                    <option value={0}>Auto (by difficulty)</option>
+                    <option value={100}>100G Max</option>
+                    <option value={200}>200G Max</option>
+                    <option value={500}>500G Max</option>
+                    <option value={1000}>1000G Max</option>
+                    <option value={2500}>2500G Max</option>
+                  </select>
+                </label>
               </div>
             </div>
           )}

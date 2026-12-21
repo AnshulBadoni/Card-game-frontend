@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { Clock, Plus, Save, Trash2 } from "lucide-react";
 import { api, AvatarItem } from "../../api/client";
 import { MediaUrlField } from "./MediaUrlField";
 import type { BotOpponent, Performer } from "../../types/game";
+import {
+  encodeVideoUrlWithStart,
+  parseStartTimeInput,
+  parseVideoUrlAndStart,
+} from "../../utils/videoTimestamp";
 
 interface ProgressionAdminStudioProps {
   cards: Performer[];
@@ -65,9 +70,14 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
         energy: config.energy,
         cardUpgrades: {
           ...config.cardUpgrades,
+          shardBaseCost: config.cardUpgrades.shardBaseCost ?? 15,
+          shardCostStep: config.cardUpgrades.shardCostStep ?? 15,
           costOverrides: config.cardUpgrades.costOverrides instanceof Map
             ? Object.fromEntries(config.cardUpgrades.costOverrides.entries())
             : (config.cardUpgrades.costOverrides ?? {}),
+          shardCostOverrides: config.cardUpgrades.shardCostOverrides instanceof Map
+            ? Object.fromEntries(config.cardUpgrades.shardCostOverrides.entries())
+            : (config.cardUpgrades.shardCostOverrides ?? {}),
         },
         scenes: config.scenes,
       });
@@ -685,30 +695,30 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
         <div className="rounded-xl bg-[#121622] border border-white/10 p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">
-              <span className="text-zinc-400">Base Upgrade Cost (Gold)</span>
+              <span className="text-zinc-400">Base Upgrade Cost (Shards)</span>
               <input
                 type="number"
                 min={1}
-                value={config.cardUpgrades.baseCost}
+                value={config.cardUpgrades.shardBaseCost ?? 15}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    cardUpgrades: { ...config.cardUpgrades, baseCost: Number(e.target.value) },
+                    cardUpgrades: { ...config.cardUpgrades, shardBaseCost: Number(e.target.value) },
                   })
                 }
                 className="input-admin"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-zinc-400">Cost Increase Per Card Level (Gold)</span>
+              <span className="text-zinc-400">Cost Increase Per Card Level (Shards)</span>
               <input
                 type="number"
                 min={0}
-                value={config.cardUpgrades.costStep}
+                value={config.cardUpgrades.shardCostStep ?? 15}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    cardUpgrades: { ...config.cardUpgrades, costStep: Number(e.target.value) },
+                    cardUpgrades: { ...config.cardUpgrades, shardCostStep: Number(e.target.value) },
                   })
                 }
                 className="input-admin"
@@ -718,21 +728,21 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
 
           <div className="border-t border-white/10 pt-3 space-y-2">
             <div>
-              <span className="font-bold text-white">Price by Card Upgrade Level</span>
-              <p className="mt-1 text-[11px] text-zinc-500">The next upgrade's Gold price is calculated from Base Cost + (Card Level − 2) × Cost Increase. Set an override for any level to replace the formula.</p>
+              <span className="font-bold text-white">Shard Price by Card Upgrade Level</span>
+              <p className="mt-1 text-[11px] text-zinc-500">Card upgrades require Shards only (not Gold). Calculated from Base Shards + (Card Level − 2) × Shard Step. Set an override for any level to replace the formula.</p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">
               {Array.from({ length: Math.max(5, Math.min(30, ...((config.cardUpgrades.thresholds ?? []).map((t: any) => Number(t.maxCardLevel) || 1)))) - 1 }, (_, i) => i + 2).map((level) => {
-                const overrides = config.cardUpgrades.costOverrides instanceof Map
-                  ? Object.fromEntries(config.cardUpgrades.costOverrides.entries())
-                  : (config.cardUpgrades.costOverrides ?? {});
+                const overrides = config.cardUpgrades.shardCostOverrides instanceof Map
+                  ? Object.fromEntries(config.cardUpgrades.shardCostOverrides.entries())
+                  : (config.cardUpgrades.shardCostOverrides ?? {});
                 const hasOverride = Object.prototype.hasOwnProperty.call(overrides, String(level));
-                const calculated = Math.max(1, Number(config.cardUpgrades.baseCost) + Math.max(0, level - 2) * Number(config.cardUpgrades.costStep));
+                const calculated = Math.max(1, Number(config.cardUpgrades.shardBaseCost ?? 15) + Math.max(0, level - 2) * Number(config.cardUpgrades.shardCostStep ?? 15));
                 const shown = hasOverride ? Number(overrides[String(level)]) : calculated;
                 return (
                   <label key={level} className="space-y-1 rounded-lg border border-white/10 bg-black/25 p-2">
                     <span className="flex items-center justify-between text-[10px] font-bold uppercase text-zinc-400">
-                      <span>To level {level}</span><span className="text-amber-300">{shown.toLocaleString()}G</span>
+                      <span>To level {level}</span><span className="text-fuchsia-300">{shown.toLocaleString()} Shards</span>
                     </span>
                     <input
                       type="number"
@@ -743,7 +753,7 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
                         const nextOverrides = { ...overrides };
                         if (e.target.value === "") delete nextOverrides[String(level)];
                         else nextOverrides[String(level)] = Math.max(0, Number(e.target.value));
-                        setConfig({ ...config, cardUpgrades: { ...config.cardUpgrades, costOverrides: nextOverrides } });
+                        setConfig({ ...config, cardUpgrades: { ...config.cardUpgrades, shardCostOverrides: nextOverrides } });
                       }}
                       className="input-admin"
                     />
@@ -855,69 +865,124 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
           {config.scenes.length === 0 && (
             <p className="text-zinc-400">No character scenes configured yet. Click "Add Scene" to map an asset to a card level.</p>
           )}
-          {config.scenes.map((sc: any, idx: number) => (
-            <div key={idx} className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center bg-black/30 p-2.5 rounded-lg border border-white/10">
-              <input
-                value={sc.name}
-                onChange={(e) => {
-                  const next = [...config.scenes];
-                  next[idx] = { ...sc, name: e.target.value };
-                  setConfig({ ...config, scenes: next });
-                }}
-                className="input-admin"
-                placeholder="Scene Name"
-              />
-              <select
-                value={sc.cardId}
-                onChange={(e) => {
-                  const next = [...config.scenes];
-                  next[idx] = { ...sc, cardId: e.target.value };
-                  setConfig({ ...config, scenes: next });
-                }}
-                className="input-admin"
-              >
-                {cards.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={sc.category}
-                onChange={(e) => {
-                  const next = [...config.scenes];
-                  next[idx] = { ...sc, category: e.target.value };
-                  setConfig({ ...config, scenes: next });
-                }}
-                className="input-admin"
-              >
-                <option value="victory">Victory</option>
-                <option value="defeat">Defeat</option>
-                <option value="other">Other</option>
-              </select>
-              <input
-                type="number"
-                min={1}
-                value={sc.requiredCardLevel}
-                onChange={(e) => {
-                  const next = [...config.scenes];
-                  next[idx] = { ...sc, requiredCardLevel: Number(e.target.value) };
-                  setConfig({ ...config, scenes: next });
-                }}
-                className="input-admin"
-                placeholder="Card Lv"
-              />
-              <input
-                value={sc.assetUrl}
-                onChange={(e) => {
-                  const next = [...config.scenes];
-                  next[idx] = { ...sc, assetUrl: e.target.value };
-                  setConfig({ ...config, scenes: next });
-                }}
-                className="input-admin"
-                placeholder="Asset URL"
-              />
-              <div className="flex items-center justify-end gap-2">
+          {config.scenes.length > 0 && (
+            <div className="hidden lg:grid lg:grid-cols-12 gap-2 px-2.5 text-[10px] font-black uppercase tracking-wider text-zinc-400">
+              <div className="col-span-2">Scene Name</div>
+              <div className="col-span-2">Character Card</div>
+              <div className="col-span-1">Category</div>
+              <div className="col-span-1">Card Lv.</div>
+              <div className="col-span-3">Video / Asset URL</div>
+              <div className="col-span-2">Start Time</div>
+              <div className="col-span-1 text-right">Active</div>
+            </div>
+          )}
+          {config.scenes.map((sc: any, idx: number) => {
+            const { baseUrl, startSeconds } = parseVideoUrlAndStart(sc.assetUrl ?? "");
+            return (
+            <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center bg-black/30 p-2.5 rounded-lg border border-white/10">
+              <label className="lg:col-span-2 space-y-1">
+                <span className="lg:hidden block text-[10px] font-bold uppercase text-zinc-400">Scene Name</span>
+                <input
+                  value={sc.name}
+                  onChange={(e) => {
+                    const next = [...config.scenes];
+                    next[idx] = { ...sc, name: e.target.value };
+                    setConfig({ ...config, scenes: next });
+                  }}
+                  className="input-admin"
+                  placeholder="Scene Name"
+                />
+              </label>
+              <label className="lg:col-span-2 space-y-1">
+                <span className="lg:hidden block text-[10px] font-bold uppercase text-zinc-400">Character Card</span>
+                <select
+                  value={sc.cardId}
+                  onChange={(e) => {
+                    const next = [...config.scenes];
+                    next[idx] = { ...sc, cardId: e.target.value };
+                    setConfig({ ...config, scenes: next });
+                  }}
+                  className="input-admin"
+                >
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="lg:col-span-1 space-y-1">
+                <span className="lg:hidden block text-[10px] font-bold uppercase text-zinc-400">Category</span>
+                <select
+                  value={sc.category}
+                  onChange={(e) => {
+                    const next = [...config.scenes];
+                    next[idx] = { ...sc, category: e.target.value };
+                    setConfig({ ...config, scenes: next });
+                  }}
+                  className="input-admin"
+                >
+                  <option value="victory">Victory</option>
+                  <option value="defeat">Defeat</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <label className="lg:col-span-1 space-y-1">
+                <span className="lg:hidden block text-[10px] font-bold uppercase text-zinc-400">Unlock Card Lv.</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={sc.requiredCardLevel}
+                  onChange={(e) => {
+                    const next = [...config.scenes];
+                    next[idx] = { ...sc, requiredCardLevel: Number(e.target.value) };
+                    setConfig({ ...config, scenes: next });
+                  }}
+                  className="input-admin"
+                  placeholder="Card Lv"
+                />
+              </label>
+              <label className="lg:col-span-3 space-y-1">
+                <span className="lg:hidden block text-[10px] font-bold uppercase text-zinc-400">Video / Asset URL</span>
+                <input
+                  value={baseUrl}
+                  onChange={(e) => {
+                    const next = [...config.scenes];
+                    next[idx] = {
+                      ...sc,
+                      assetUrl: encodeVideoUrlWithStart(e.target.value, startSeconds),
+                    };
+                    setConfig({ ...config, scenes: next });
+                  }}
+                  className="input-admin"
+                  placeholder="Video / Image URL"
+                />
+              </label>
+              <label className="lg:col-span-2 space-y-1">
+                <span className="lg:hidden block text-[10px] font-bold uppercase text-zinc-400">Start Timestamp (s / MM:SS)</span>
+                <div className="flex items-center gap-1.5 input-admin">
+                  <Clock className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                  <input
+                    type="text"
+                    defaultValue={startSeconds > 0 ? String(startSeconds) : ""}
+                    key={`${sc.sceneId ?? idx}-${startSeconds}`}
+                    onBlur={(e) => {
+                      const next = [...config.scenes];
+                      next[idx] = {
+                        ...sc,
+                        assetUrl: encodeVideoUrlWithStart(
+                          baseUrl,
+                          parseStartTimeInput(e.target.value)
+                        ),
+                      };
+                      setConfig({ ...config, scenes: next });
+                    }}
+                    className="w-full bg-transparent text-xs text-white outline-none placeholder:text-zinc-500"
+                    placeholder="0s (e.g. 15 or 1:30)"
+                  />
+                </div>
+              </label>
+              <div className="lg:col-span-1 flex items-center justify-end gap-2">
                 <label className="flex items-center gap-1 text-zinc-300">
                   <input
                     type="checkbox"
@@ -945,7 +1010,8 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

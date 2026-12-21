@@ -21,7 +21,7 @@ import { GameCard } from "../GameCard";
 import { MediaPlayer } from "../MediaPlayer";
 import { PvpBattleView } from "./PvpBattleView";
 import { CompetitiveHubModal } from "../CompetitiveHubModal";
-import { STAKE_TIERS } from "../../utils/battleStakes";
+import { getBotMaxStakeCoins, STAKE_TIERS } from "../../utils/battleStakes";
 import { playRoundWinChime } from "../../utils/feedback";
 
 interface BattlePageProps {
@@ -858,6 +858,8 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   const [pvpOpen, setPvpOpen] = useState(Boolean(initialPvpOpen));
   const [competitiveOpen, setCompetitiveOpen] = useState(false);
   const [stakeCoins, setStakeCoins] = useState<number>(0);
+  const [stakeAnimatingAmt, setStakeAnimatingAmt] = useState<number | null>(null);
+  const [modifierFlash, setModifierFlash] = useState<"reverse" | "double_damage" | null>(null);
 
   useEffect(() => {
     if (initialPvpOpen) {
@@ -879,6 +881,20 @@ export const BattlePage: React.FC<BattlePageProps> = ({
   }, [setupMode]);
   const [deckSearch, setDeckSearch] = useState("");
   const [battle, setBattle] = useState<BackendBattleState | null>(null);
+
+  useEffect(() => {
+    if (!battle || battle.status !== "active") {
+      setModifierFlash(null);
+      return;
+    }
+    const mod = battle.currentRoundModifier;
+    if (mod === "reverse" || mod === "double_damage") {
+      setModifierFlash(mod);
+      const t = window.setTimeout(() => setModifierFlash(null), 1800);
+      return () => window.clearTimeout(t);
+    }
+    setModifierFlash(null);
+  }, [battle?.id, battle?.currentRound, battle?.currentRoundModifier, battle?.status]);
   const [offlineMode, setOfflineMode] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [clashModal, setClashModal] = useState<RoundClashData | null>(null);
@@ -1118,6 +1134,10 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         seasonEncounterId: initialSeasonEncounterId ?? undefined,
         stakeCoins: effectivePractice ? 0 : stakeCoins,
       });
+      if (!effectivePractice && stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
       setBattle(res.battle);
       setOfflineMode(false);
       setShowLog(false);
@@ -1789,9 +1809,9 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               </div>
             )}
 
-            {/* Player Hand Arena — flex-wrap grid by default (or 1-row scroll via toggle) */}
+            {/* Player Hand Arena — 2-column grid on mobile by default (or 1-row scroll via toggle) */}
             <section
-              className={`min-h-0 flex-1 px-3 py-3 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-4 ${
+              className={`min-h-0 flex-1 px-3 py-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6 lg:pb-4 ${
                 handWrap
                   ? "overflow-y-auto"
                   : "flex items-center overflow-x-auto"
@@ -1800,8 +1820,8 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               <div
                 className={
                   handWrap
-                    ? "mx-auto flex max-w-6xl flex-wrap items-start justify-center gap-3 sm:gap-4"
-                    : "mx-auto flex h-full w-max items-center gap-3 sm:gap-4"
+                    ? "mx-auto grid max-w-6xl grid-cols-2 justify-items-center gap-2.5 sm:flex sm:flex-wrap sm:items-start sm:justify-center sm:gap-4"
+                    : "mx-auto flex h-full w-max items-center gap-2.5 sm:gap-4"
                 }
               >
                 {deck.map((card) => {
@@ -1811,7 +1831,11 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                   return (
                     <div
                       key={card.id}
-                      className="aspect-[8/11] h-[325px] sm:h-[360px] lg:h-[385px] shrink-0"
+                      className={
+                        handWrap
+                          ? "aspect-[8/11] w-full max-w-[175px] h-[235px] sm:w-auto sm:max-w-none sm:h-[310px] lg:h-[345px] shrink-0"
+                          : "aspect-[8/11] h-[238px] sm:h-[310px] lg:h-[345px] shrink-0"
+                      }
                     >
                       <GameCard
                         card={card}
@@ -1854,6 +1878,47 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               if (isIntro) setShowVersus(true);
             }}
           />
+        )}
+        {modifierFlash && (
+          <div
+            aria-live="assertive"
+            className={`pointer-events-none fixed inset-0 z-50 grid place-items-center animate-pulse ${
+              modifierFlash === "reverse"
+                ? "bg-cyan-500/20"
+                : "bg-amber-500/20"
+            }`}
+          >
+            <div
+              className={`border-2 px-6 py-4 text-center shadow-2xl backdrop-blur-md ${
+                modifierFlash === "reverse"
+                  ? "border-cyan-400 bg-slate-950/90 text-cyan-200"
+                  : "border-amber-400 bg-slate-950/90 text-amber-200"
+              } ${CUT}`}
+            >
+              <div className="text-[10px] font-black uppercase tracking-[0.28em]">
+                Special Round Modifier
+              </div>
+              <div className="mt-1 font-display text-2xl sm:text-3xl font-black italic uppercase">
+                {modifierFlash === "reverse"
+                  ? "Reverse Round — Lowest Stat Wins!"
+                  : "2× Damage Round!"}
+              </div>
+            </div>
+          </div>
+        )}
+        {stakeAnimatingAmt !== null && (
+          <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/55 backdrop-blur-[2px]">
+            <div className={`flex flex-col items-center gap-2 border border-amber-400/60 bg-slate-950/95 px-6 py-4 text-amber-300 shadow-2xl animate-bounce ${CUT}`}>
+              <div className="flex items-center gap-2">
+                <img src="/assets/icons/gold.png" alt="" className="h-8 w-8 object-contain" />
+                <img src="/assets/icons/gold.png" alt="" className="h-9 w-9 object-contain" />
+                <img src="/assets/icons/gold.png" alt="" className="h-8 w-8 object-contain" />
+              </div>
+              <div className="font-display text-xl font-black italic uppercase">
+                {stakeAnimatingAmt.toLocaleString()}G Staked!
+              </div>
+            </div>
+          </div>
         )}
         {confirmExit && !finished && (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur-sm">
@@ -2134,19 +2199,52 @@ export const BattlePage: React.FC<BattlePageProps> = ({
       <ErrorStrip message={error} />
 
       {/* ── Top Floating HUD Strip ── */}
-      <header className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5 sm:px-6">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h1 className="whitespace-nowrap font-display text-lg font-black uppercase italic tracking-tight sm:text-xl">Battle Arena</h1>
-          {hasSeasonEncounterContext && (
-            <span className="bg-rose-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.16em] text-white">
-              Season Encounter
-            </span>
+      <header className="relative z-20 flex shrink-0 flex-col gap-2 px-3 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5 sm:px-6">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="whitespace-nowrap font-display text-lg font-black uppercase italic tracking-tight sm:text-xl">Battle Arena</h1>
+            {hasSeasonEncounterContext && (
+              <span className="bg-rose-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.16em] text-white">
+                Season
+              </span>
+            )}
+            {initialStoryId && !hasSeasonEncounterContext && (
+              <span className="bg-[var(--accent)] px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.16em] text-[var(--accent-fg)]">
+                Story
+              </span>
+            )}
+            {winStreak > 0 && (
+              <span className="inline-flex h-6 items-center gap-1 border border-amber-500/40 bg-amber-500/15 px-2 text-[10px] font-black uppercase text-amber-400">
+                {winStreak}W
+              </span>
+            )}
+          </div>
+
+          {canPracticeOffline && (
+            <div role="group" aria-label="Match type" className={`inline-flex shrink-0 p-0.5 ${INSET}`}>
+              <button
+                type="button"
+                onClick={() => setPracticeToggle(false)}
+                className={`h-7 px-2.5 text-[10px] font-black uppercase tracking-[0.12em] transition cursor-pointer ${FOCUS} ${
+                  !effectivePractice ? "bg-[var(--accent)] text-[var(--accent-fg)]" : `${SUB} hover:text-[var(--text-primary)]`
+                }`}
+              >
+                Ranked
+              </button>
+              <button
+                type="button"
+                onClick={() => setPracticeToggle(true)}
+                className={`h-7 px-2.5 text-[10px] font-black uppercase tracking-[0.12em] transition cursor-pointer ${FOCUS} ${
+                  effectivePractice ? "bg-violet-500 text-white" : `${SUB} hover:text-[var(--text-primary)]`
+                }`}
+              >
+                Practice
+              </button>
+            </div>
           )}
-          {initialStoryId && !hasSeasonEncounterContext && (
-            <span className="bg-[var(--accent)] px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.16em] text-[var(--accent-fg)]">
-              Story Battle
-            </span>
-          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {canSwitchBots && (
             <button
               type="button"
@@ -2167,7 +2265,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               className={`${SECONDARY} h-8 whitespace-nowrap shrink-0 px-2.5 text-[10px]`}
             >
               <Trophy size={12} className="text-amber-400" />
-              <span>Ranked & Tourneys</span>
+              <span>Ranked &amp; Tourneys</span>
             </button>
           )}
           {!hasSeasonEncounterContext && !initialStoryId && (
@@ -2181,47 +2279,10 @@ export const BattlePage: React.FC<BattlePageProps> = ({
               <span>Online PvP</span>
             </button>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {winStreak > 0 && (
-            <span className="inline-flex h-8 items-center gap-1 border border-amber-500/40 bg-amber-500/15 px-2.5 text-[10px] font-black uppercase tracking-wider text-amber-400">
-              {winStreak}W Streak
-              {winStreak >= 7
-                ? " · 2×"
-                : winStreak >= 5
-                ? " · 1.5×"
-                : winStreak >= 3
-                ? " · 1.25×"
-                : ""}
-            </span>
-          )}
           {ownedCards.length === 0 && (
-            <button type="button" onClick={onGoToShop} className={`${SECONDARY} h-8 px-2.5 text-[10px] !text-[var(--accent)]`}>
-              Empty deck · Shop →
+            <button type="button" onClick={onGoToShop} className={`${SECONDARY} h-8 shrink-0 whitespace-nowrap px-2.5 text-[10px] !text-[var(--accent)]`}>
+              Shop →
             </button>
-          )}
-          {canPracticeOffline && (
-            <div role="group" aria-label="Match type" className={`inline-flex p-0.5 ${INSET}`}>
-              <button
-                type="button"
-                onClick={() => setPracticeToggle(false)}
-                className={`h-7 px-3 text-[10px] font-black uppercase tracking-[0.14em] transition cursor-pointer ${FOCUS} ${
-                  !effectivePractice ? "bg-[var(--accent)] text-[var(--accent-fg)]" : `${SUB} hover:text-[var(--text-primary)]`
-                }`}
-              >
-                Ranked
-              </button>
-              <button
-                type="button"
-                onClick={() => setPracticeToggle(true)}
-                className={`h-7 px-3 text-[10px] font-black uppercase tracking-[0.14em] transition cursor-pointer ${FOCUS} ${
-                  effectivePractice ? "bg-violet-500 text-white" : `${SUB} hover:text-[var(--text-primary)]`
-                }`}
-              >
-                Practice
-              </button>
-            </div>
           )}
         </div>
       </header>
@@ -2410,9 +2471,11 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                   </span>
                 </div>
                 {STAKE_TIERS.map((t) => {
+                  const botMax = getBotMaxStakeCoins(activeBot);
                   const lvlLocked = playerLevel < t.minLevel;
+                  const botLocked = t.amount > botMax;
                   const poor = playerCoins < t.amount;
-                  const disabled = lvlLocked || poor;
+                  const disabled = lvlLocked || botLocked || poor;
                   const selected = stakeCoins === t.amount;
                   return (
                     <button
@@ -2420,14 +2483,22 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                       type="button"
                       disabled={disabled}
                       onClick={() => setStakeCoins(t.amount)}
-                      title={lvlLocked ? `Unlocks at Account Level ${t.minLevel}` : poor ? `Need ${t.amount} Gold` : t.label}
+                      title={
+                        lvlLocked
+                          ? `Unlocks at Account Level ${t.minLevel}`
+                          : botLocked
+                          ? `Requires higher-tier bot (max ${botMax}G for ${activeBot?.name ?? "this bot"})`
+                          : poor
+                          ? `Need ${t.amount} Gold`
+                          : t.label
+                      }
                       className={`relative flex shrink-0 items-center gap-1.5 border px-2.5 py-1.5 text-left transition cursor-pointer ${
                         selected
                           ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50"
                           : "border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-amber-400/50"
                       } disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
-                      {lvlLocked ? (
+                      {lvlLocked || botLocked ? (
                         <Lock size={11} className="text-rose-400 shrink-0" />
                       ) : t.amount > 0 ? (
                         <img src="/assets/icons/gold.png" alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />
@@ -2438,7 +2509,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                         </div>
                         {t.amount > 0 && (
                           <div className="text-[9px] font-bold text-emerald-400 tabular-nums">
-                            {lvlLocked ? `Lv.${t.minLevel}` : `Win ${t.payout}`}
+                            {lvlLocked ? `Lv.${t.minLevel}` : botLocked ? "Bot Cap" : `Win ${t.payout}`}
                           </div>
                         )}
                       </div>

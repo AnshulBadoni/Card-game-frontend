@@ -1239,22 +1239,22 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   src={seasonVillainUrl}
                   alt={seasonVillainName ?? "Season Boss"}
                   referrerPolicy="no-referrer"
-                  className="pointer-events-none absolute bottom-0 right-1 h-[104%] w-[44%] select-none object-contain object-bottom"
+                  className="pointer-events-none absolute bottom-0 left-1 h-[104%] w-[44%] select-none object-contain object-bottom"
                 />
               )}
-              <div className="relative z-10 flex min-w-0 max-w-[58%] items-center gap-3">
+              <div className="relative z-10 ml-auto flex min-w-0 max-w-[58%] flex-col items-end text-right gap-1">
                 {!seasonVillainUrl && (
                   <span
                     style={{
                       backgroundColor: isLight ? "#FFB4AB" : "#5C2830",
                       color: isLight ? "#410002" : "#FFDAD6",
                     }}
-                    className="grid h-20 w-16 shrink-0 place-items-center rounded-xl"
+                    className="grid h-14 w-12 shrink-0 place-items-center rounded-xl"
                   >
                     <ShieldAlert size={20} />
                   </span>
                 )}
-                <div className="min-w-0">
+                <div className="min-w-0 w-full">
                   <div
                     style={{ color: isLight ? "#93000A" : "#FFB4AB" }}
                     className="text-[10px] font-bold uppercase tracking-[0.14em]"
@@ -1801,9 +1801,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 src="/assets/temp/fade90b8-5fe4-4e2c-ba44-75d6154c568a.png"
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 right-1 h-[102%] w-[34%] select-none object-contain object-bottom"
+                className="pointer-events-none absolute bottom-0 left-1 h-[102%] w-[34%] select-none object-contain object-bottom"
               />
-              <div className="relative z-10 flex max-w-[64%] items-center justify-between gap-2">
+              <div className="relative z-10 ml-auto flex max-w-[64%] items-center justify-end gap-2 text-right">
                 <div className="flex items-center gap-1.5">
                   <BookOpen size={15} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
                   <span
@@ -1815,7 +1815,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 </div>
               </div>
 
-              <div className="relative z-10 my-2 max-w-[64%] lg:my-2.5">
+              <div className="relative z-10 ml-auto my-2 max-w-[64%] text-right lg:my-2.5">
                 <div
                   style={{ color: isLight ? "#062A28" : "#FFFFFF" }}
                   className="text-base lg:text-lg font-black leading-tight"
@@ -1832,7 +1832,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
 
               <span
                 style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
-                className="inline-flex items-center gap-1 text-xs font-bold"
+                className="relative z-10 ml-auto inline-flex items-center gap-1 text-xs font-bold"
               >
                 <span>Play Story</span>
                 <ChevronRight size={13} />

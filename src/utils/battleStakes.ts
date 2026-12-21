@@ -13,3 +13,13 @@ export const STAKE_TIERS: StakeTier[] = [
   { amount: 1000, payout: 1500, minLevel: 10, label: "1000G → 1500G" },
   { amount: 2500, payout: 3750, minLevel: 15, label: "2500G → 3750G" },
 ];
+
+export function getBotMaxStakeCoins(bot?: { difficulty?: string; maxStakeCoins?: number } | null): number {
+  if (!bot) return 200;
+  if (bot.maxStakeCoins && bot.maxStakeCoins > 0) return bot.maxStakeCoins;
+  const diff = String(bot.difficulty ?? "rookie").toLowerCase();
+  if (["boss", "elite", "master", "legendary"].includes(diff)) return 2500;
+  if (["pro", "advanced", "expert", "professional", "super-expert"].includes(diff)) return 1000;
+  if (["intermediate", "amateur", "semi-pro"].includes(diff)) return 500;
+  return 200;
+}

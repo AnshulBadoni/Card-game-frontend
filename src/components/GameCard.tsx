@@ -96,8 +96,17 @@ export const GameCard: React.FC<GameCardProps> = ({
   const colors = RARITY_PRINT_COLORS[card.rarity];
   const cardLevel = card.cardLevel ?? 1;
   const stars = card.stars ?? 1;
-  const evoTier =
-    cardLevel >= 5 || stars >= 3 ? 3 : cardLevel >= 3 || stars >= 2 ? 2 : 1;
+  const isUpgraded = cardLevel > 1 || stars > 1;
+  const isMaxed =
+    stars >= 5 ||
+    (typeof card.maxCardLevel === "number" && card.maxCardLevel > 1 && cardLevel >= card.maxCardLevel);
+  const evoTier = isMaxed
+    ? 4
+    : cardLevel >= 5 || stars >= 3
+    ? 3
+    : isUpgraded
+    ? 2
+    : 1;
 
   const displayHp =
     hp !== undefined && maxHp !== undefined
@@ -117,6 +126,8 @@ export const GameCard: React.FC<GameCardProps> = ({
         ${
           selected
             ? "border-[#9ca3af]"
+            : evoTier === 4
+            ? "border-amber-300 ring-2 ring-inset ring-amber-300/70 shadow-[0_0_26px_rgba(250,204,21,0.42)]"
             : evoTier === 3
             ? "border-cyan-400/90 ring-2 ring-inset ring-cyan-400/45 shadow-[0_0_24px_rgba(34,211,238,0.35)]"
             : evoTier === 2
@@ -210,7 +221,9 @@ export const GameCard: React.FC<GameCardProps> = ({
               aria-hidden="true"
               style={{
                 background:
-                  evoTier === 3
+                  evoTier === 4
+                    ? "linear-gradient(120deg, transparent 15%, rgba(250,204,21,0.32) 32%, rgba(34,211,238,0.28) 48%, rgba(236,72,153,0.28) 64%, transparent 82%)"
+                    : evoTier === 3
                     ? "linear-gradient(115deg, transparent 22%, rgba(34,211,238,0.22) 38%, rgba(250,204,21,0.22) 50%, rgba(168,85,247,0.2) 62%, transparent 78%)"
                     : "linear-gradient(115deg, transparent 28%, rgba(250,204,21,0.18) 48%, rgba(255,255,255,0.16) 54%, transparent 72%)",
               }}
@@ -226,7 +239,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             </div>
           )}
 
-          {/* Overall rating */}
+          {/* Overall rating — number color reflects upgrade & max level */}
           <div
             className="
               absolute left-2 top-2
@@ -240,7 +253,15 @@ export const GameCard: React.FC<GameCardProps> = ({
                 font-display text-[20px] font-black
                 leading-none tracking-tight tabular-nums
               "
-              style={{ color: colors.ink }}
+              style={{
+                color: isMaxed
+                  ? "#f472b6"
+                  : isUpgraded
+                  ? evoTier >= 3
+                    ? "#22d3ee"
+                    : "#34d399"
+                  : colors.ink,
+              }}
             >
               {card.overall}
             </span>
@@ -265,22 +286,23 @@ export const GameCard: React.FC<GameCardProps> = ({
               bg-[#15161a]/95 px-1.5 py-1 text-[#eeeeef]
             "
           >
-            {evoTier >= 2 && (
-              <span
-                className={`mr-0.5 rounded-[2px] px-1 py-0.5 text-[8px] font-black leading-none ${
-                  evoTier === 3
-                    ? "bg-cyan-400 text-[#0b0c0e]"
-                    : "bg-amber-400 text-[#0b0c0e]"
-                }`}
-              >
-                T{evoTier}
-              </span>
-            )}
             <Heart className="h-3 w-3 shrink-0 fill-[#c97676] text-[#c97676]" />
 
             <span className="text-[10px] font-bold leading-none tabular-nums">
               {displayHp}
             </span>
+          </div>
+
+          {/* Stars centered at bottom of portrait (transparent, no dark pill) */}
+          <div
+            className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 text-[11px] leading-none tracking-tight drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]"
+            aria-label={`${stars} stars`}
+          >
+            {Array.from({ length: Math.min(5, Math.max(1, stars)) }, (_, idx) => (
+              <span key={idx} className={isMaxed ? "text-fuchsia-300" : "text-amber-400"}>
+                ★
+              </span>
+            ))}
           </div>
 
           {card.cardType && card.cardType !== "UNCLASSIFIED" && (

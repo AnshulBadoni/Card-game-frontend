@@ -45,6 +45,7 @@ import { ProgressionAdminStudio } from "./admin/ProgressionAdminStudio";
 import { MediaUrlField } from "./admin/MediaUrlField";
 import { AssetsStudio } from "./admin/AssetsStudio";
 import { EcosystemAdminStudio } from "./admin/EcosystemAdminStudio";
+import { VideoListEditor } from "./admin/VideoListEditor";
 
 interface AdminPageProps {
   cards: Performer[];
@@ -167,8 +168,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [adminTab, setAdminTab] = useState<AdminTab>("cards");
   const [cardEditorTab, setCardEditorTab] = useState<CardEditorTab>("core");
   const [draft, setDraft] = useState<Performer>(emptyDraft);
-  const [winVideoText, setWinVideoText] = useState("");
-  const [loseVideoText, setLoseVideoText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catalogFilter, setCatalogFilter] = useState("");
   const [catalogRarity, setCatalogRarity] = useState<Rarity | "all">("all");
@@ -431,8 +430,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
 
     setEditingId(null);
-    setWinVideoText("");
-    setLoseVideoText("");
     setCardEditorTab("core");
     setDraft({
       id: `card-${Date.now()}`,
@@ -487,16 +484,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   };
 
   const confirmSaveCard = () => {
+    const cleanWinUrls = (draft.winVideoUrls ?? []).map((u) => u.trim()).filter(Boolean);
+    const cleanLoseUrls = (draft.loseVideoUrls ?? []).map((u) => u.trim()).filter(Boolean);
+    const cleanLevelPortraits = (draft.levelPortraits ?? [])
+      .filter((lp) => lp.imageUrl?.trim() && Number(lp.level) >= 2)
+      .map((lp) => ({ level: Math.floor(Number(lp.level)), imageUrl: lp.imageUrl.trim() }));
+    const cleanDraft: Performer = {
+      ...draft,
+      levelPortraits: cleanLevelPortraits,
+      winVideoUrls: cleanWinUrls,
+      winVideoUrl: cleanWinUrls[0] ?? "",
+      loseVideoUrls: cleanLoseUrls,
+      loseVideoUrl: cleanLoseUrls[0] ?? "",
+    };
     if (editingId) {
-      onUpdateCard(draft);
+      onUpdateCard(cleanDraft);
     } else {
-      onAddCard({ ...draft, id: `card-${Date.now()}` });
+      onAddCard({ ...cleanDraft, id: `card-${Date.now()}` });
     }
     setPendingSaveCard(false);
     setEditingId(null);
     setDraft(emptyDraft());
-    setWinVideoText("");
-    setLoseVideoText("");
     setTpdbImageChoices([]);
     setNastyBreakdown(null);
   };
@@ -504,20 +512,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleStartEdit = (card: Performer) => {
     setEditingId(card.id);
     setDraft({ ...card, attributes: { ...card.attributes } });
-    const wins =
-      card.winVideoUrls && card.winVideoUrls.length > 0
-        ? card.winVideoUrls
-        : card.winVideoUrl
-        ? [card.winVideoUrl]
-        : [];
-    const loses =
-      card.loseVideoUrls && card.loseVideoUrls.length > 0
-        ? card.loseVideoUrls
-        : card.loseVideoUrl
-        ? [card.loseVideoUrl]
-        : [];
-    setWinVideoText(wins.join("\n"));
-    setLoseVideoText(loses.join("\n"));
     setTpdbImageChoices([]);
     setNastyBreakdown(null);
     editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -526,8 +520,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleCancelEdit = () => {
     setEditingId(null);
     setDraft(emptyDraft());
-    setWinVideoText("");
-    setLoseVideoText("");
     setTpdbImageChoices([]);
     setNastyBreakdown(null);
   };
@@ -1174,40 +1166,96 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-[#252830] pt-4">
-                      <MediaUrlField
+                    {/* Level-Up Alternate Portraits */}
+                    <div className="border-t border-[#252830] pt-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                          Level-Up Alternate Images ({(draft.levelPortraits ?? []).length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              levelPortraits: [
+                                ...(draft.levelPortraits ?? []),
+                                { level: 2, imageUrl: "" },
+                              ],
+                            })
+                          }
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2.5 text-[10px] font-black uppercase text-[var(--accent)] hover:bg-[var(--accent)]/20 cursor-pointer"
+                        >
+                          <Plus size={12} /> Add Level Image
+                        </button>
+                      </div>
+                      {(draft.levelPortraits ?? []).map((lp, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#101216] p-2"
+                        >
+                          <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-zinc-400">
+                            <span>Lv.</span>
+                            <input
+                              type="number"
+                              min={2}
+                              max={20}
+                              value={lp.level}
+                              onChange={(e) => {
+                                const next = [...(draft.levelPortraits ?? [])];
+                                next[idx] = { ...lp, level: Number(e.target.value) };
+                                setDraft({ ...draft, levelPortraits: next });
+                              }}
+                              className="h-8 w-14 rounded-md border border-white/10 bg-[#15171c] px-2 text-xs text-white outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+                          <input
+                            type="url"
+                            value={lp.imageUrl}
+                            onChange={(e) => {
+                              const next = [...(draft.levelPortraits ?? [])];
+                              next[idx] = { ...lp, imageUrl: e.target.value };
+                              setDraft({ ...draft, levelPortraits: next });
+                            }}
+                            placeholder="Paste image URL for this card level..."
+                            className="h-8 min-w-[180px] flex-1 rounded-md border border-white/10 bg-[#15171c] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (draft.levelPortraits ?? []).filter((_, i) => i !== idx);
+                              setDraft({ ...draft, levelPortraits: next });
+                            }}
+                            className="grid h-8 w-8 place-items-center rounded-md border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                            title="Remove level image"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[#252830] pt-4">
+                      <VideoListEditor
                         label="Special Win Videos"
-                        kind="video"
-                        multiple
-                        value={winVideoText}
-                        onChange={(raw) => {
-                          setWinVideoText(raw);
-                          const list = raw
-                            .split(/\r?\n|,/)
-                            .map((s) => s.trim())
-                            .filter(Boolean);
+                        urls={draft.winVideoUrls ?? (draft.winVideoUrl ? [draft.winVideoUrl] : [])}
+                        onChange={(list) => {
+                          const clean = list.map((s) => s.trim()).filter(Boolean);
                           setDraft({
                             ...draft,
                             winVideoUrls: list,
-                            winVideoUrl: list[0] ?? "",
+                            winVideoUrl: clean[0] ?? "",
                           });
                         }}
                       />
-                      <MediaUrlField
+                      <VideoListEditor
                         label="Special Lose Videos"
-                        kind="video"
-                        multiple
-                        value={loseVideoText}
-                        onChange={(raw) => {
-                          setLoseVideoText(raw);
-                          const list = raw
-                            .split(/\r?\n|,/)
-                            .map((s) => s.trim())
-                            .filter(Boolean);
+                        urls={draft.loseVideoUrls ?? (draft.loseVideoUrl ? [draft.loseVideoUrl] : [])}
+                        onChange={(list) => {
+                          const clean = list.map((s) => s.trim()).filter(Boolean);
                           setDraft({
                             ...draft,
                             loseVideoUrls: list,
-                            loseVideoUrl: list[0] ?? "",
+                            loseVideoUrl: clean[0] ?? "",
                           });
                         }}
                       />

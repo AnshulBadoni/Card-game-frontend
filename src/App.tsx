@@ -327,7 +327,15 @@ export const App: React.FC = () => {
       api.seasons.list().catch(() => ({ seasons: [] })),
     ]);
 
-    setCards(cardsRes.cards);
+    const invCardMap = new Map(
+      (invRes.items ?? []).map((item) => [item.card.id, item.card])
+    );
+    const mergedCards = cardsRes.cards.map((catalogCard) => {
+      const owned = invCardMap.get(catalogCard.id);
+      return owned ? { ...catalogCard, ...owned } : catalogCard;
+    });
+
+    setCards(mergedCards);
     setOwnedIds(invRes.ownedIds);
     setTransactions(txRes.transactions);
     setBots(botsRes.bots);

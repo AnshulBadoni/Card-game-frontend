@@ -1226,6 +1226,7 @@ export const api = {
         cardLevel: number;
         maxCardLevel: number;
         goldSpent: number;
+        shardSpent?: number;
         nextUpgradeCost: number | null;
         unlockedSceneIds: string[];
         newlyUnlockedScenes: { sceneId: string; name: string; category: string; assetUrl: string }[];

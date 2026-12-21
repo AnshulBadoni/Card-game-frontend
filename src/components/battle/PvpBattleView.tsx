@@ -215,7 +215,23 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const [clashModal, setClashModal] = useState<PvpRoundResult | null>(null);
   const [clashVideoFull, setClashVideoFull] = useState(false);
   const [stakeCoins, setStakeCoins] = useState(0);
+  const [stakeAnimatingAmt, setStakeAnimatingAmt] = useState<number | null>(null);
+  const [modifierFlash, setModifierFlash] = useState<"reverse" | "double_damage" | null>(null);
   const [botAvatarPool, setBotAvatarPool] = useState<string[]>(FALLBACK_AVATAR_URLS);
+
+  useEffect(() => {
+    if (!match || match.status !== "active") {
+      setModifierFlash(null);
+      return;
+    }
+    const mod = match.currentRoundModifier;
+    if (mod === "reverse" || mod === "double_damage") {
+      setModifierFlash(mod);
+      const t = window.setTimeout(() => setModifierFlash(null), 1800);
+      return () => window.clearTimeout(t);
+    }
+    setModifierFlash(null);
+  }, [match?.id, match?.currentRound, match?.currentRoundModifier, match?.status]);
 
   useEffect(() => {
     if (!match || match.status !== "active") return;
@@ -420,7 +436,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       .active()
       .then((res) => {
         if (!cancelled && res.match) {
-          setMatch(res.match);
+          if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
+      setMatch(res.match);
         }
       })
       .catch(() => {});
@@ -430,7 +450,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       try {
         const res = await api.pvp.get(match.id);
         if (cancelled) return;
-        setMatch(res.match);
+        if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
+      setMatch(res.match);
         if (res.user && !rewardedAppliedRef.current) {
           rewardedAppliedRef.current = true;
           onUserUpdated(res.user);
@@ -478,6 +502,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         playerCardIds: getDeckPayload(),
         stakeCoins,
       });
+      if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
       setMatch(res.match);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to join Quick Match");
@@ -495,6 +523,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         playerCardIds: getDeckPayload(),
         stakeCoins,
       });
+      if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
       setMatch(res.match);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create room");
@@ -517,6 +549,10 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         playerCardIds: getDeckPayload(),
         stakeCoins,
       });
+      if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
       setMatch(res.match);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to join room");
@@ -553,7 +589,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       if (res.match.status === "cancelled") {
         setMatch(null);
       } else {
-        setMatch(res.match);
+        if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
+      setMatch(res.match);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to cancel match");
@@ -756,7 +796,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           doubleDown: doubleDown && !match.playerDoubleDownUsed,
           idempotencyKey: `pvp-${match.id}-r${match.currentRound}-${match.turnPhase}-${cardId}`,
         });
-        setMatch(res.match);
+        if (stakeCoins > 0) {
+        setStakeAnimatingAmt(stakeCoins);
+        window.setTimeout(() => setStakeAnimatingAmt(null), 1100);
+      }
+      setMatch(res.match);
         setUseAbility(false);
         setDoubleDown(false);
         if (res.user && !rewardedAppliedRef.current) {
@@ -1174,7 +1218,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                         }
                         disabled={disabled}
                         onClick={disabled ? undefined : () => handlePlayCard(card.id)}
-                        className={`!w-full !min-w-0 !max-w-full !h-auto !min-h-[13rem] aspect-[8/11] ${
+                        className={`!w-full !min-w-0 !max-w-full !h-auto !min-h-[12rem] aspect-[8/11] ${
                           dead || onCooldown ? "opacity-40" : ""
                         }`}
                       />
@@ -1432,6 +1476,45 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
             </div>
           );
         })()}
+        {modifierFlash && (
+          <div
+            aria-live="assertive"
+            className={`pointer-events-none fixed inset-0 z-50 grid place-items-center animate-pulse ${
+              modifierFlash === "reverse" ? "bg-cyan-500/20" : "bg-amber-500/20"
+            }`}
+          >
+            <div
+              className={`border-2 px-6 py-4 text-center shadow-2xl backdrop-blur-md ${
+                modifierFlash === "reverse"
+                  ? "border-cyan-400 bg-slate-950/90 text-cyan-200"
+                  : "border-amber-400 bg-slate-950/90 text-amber-200"
+              } ${CUT}`}
+            >
+              <div className="text-[10px] font-black uppercase tracking-[0.28em]">
+                Special Round Modifier
+              </div>
+              <div className="mt-1 font-display text-2xl sm:text-3xl font-black italic uppercase">
+                {modifierFlash === "reverse"
+                  ? "Reverse Round — Lowest Stat Wins!"
+                  : "2× Damage Round!"}
+              </div>
+            </div>
+          </div>
+        )}
+        {stakeAnimatingAmt !== null && (
+          <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/55 backdrop-blur-[2px]">
+            <div className={`flex flex-col items-center gap-2 border border-amber-400/60 bg-slate-950/95 px-6 py-4 text-amber-300 shadow-2xl animate-bounce ${CUT}`}>
+              <div className="flex items-center gap-2">
+                <img src="/assets/icons/gold.png" alt="" className="h-8 w-8 object-contain" />
+                <img src="/assets/icons/gold.png" alt="" className="h-9 w-9 object-contain" />
+                <img src="/assets/icons/gold.png" alt="" className="h-8 w-8 object-contain" />
+              </div>
+              <div className="font-display text-xl font-black italic uppercase">
+                {stakeAnimatingAmt.toLocaleString()}G Staked!
+              </div>
+            </div>
+          </div>
+        )}
         {confirmForfeit && !finished && (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur-sm">
             <div className={`w-full max-w-sm border border-rose-500/40 bg-[var(--bg-surface)] p-5 space-y-3 ${CUT}`}>

@@ -188,8 +188,7 @@ export const CompetitiveHubModal: React.FC<CompetitiveHubModalProps> = ({
         {!loading && tab === "ranked" && rankedMe && (
           <div className="space-y-4">
             <div
-              style={{ background: "linear-gradient(135deg, #1E293B 0%, #0F172A 100%)" }}
-              className={`border border-sky-500/30 p-5 text-white ${CUT}`}
+              className={`border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] ${CUT}`}
             >
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -413,10 +412,10 @@ export const CompetitiveHubModal: React.FC<CompetitiveHubModalProps> = ({
                       <span
                         className={`px-1.5 py-0.5 text-[9px] font-black uppercase ${
                           h.result === "win"
-                            ? "bg-emerald-500/20 text-emerald-300"
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                             : h.result === "loss"
-                            ? "bg-rose-500/20 text-rose-300"
-                            : "bg-zinc-500/20 text-zinc-300"
+                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                            : "bg-zinc-500/20 text-zinc-700 dark:text-zinc-300"
                         }`}
                       >
                         {h.result}
@@ -460,8 +459,7 @@ export const CompetitiveHubModal: React.FC<CompetitiveHubModalProps> = ({
                   <ChevronLeft className="h-4 w-4" /> All Tournaments
                 </button>
                 <div
-              style={{ background: "linear-gradient(135deg, #1E293B 0%, #0F172A 100%)" }}
-              className={`border border-sky-500/30 p-5 text-white ${CUT}`}
+              className={`border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-[var(--text-primary)] ${CUT}`}
             >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -477,7 +475,7 @@ export const CompetitiveHubModal: React.FC<CompetitiveHubModalProps> = ({
                       )}
                     </div>
                     <div className="text-right text-xs">
-                      <div className="font-black text-amber-300">
+                      <div className="font-black text-amber-700 dark:text-amber-300">
                         {selectedTournament.prizePoolCoins}G + {selectedTournament.prizePoolShards} Shards
                       </div>
                       <div className="text-[10px] text-[var(--text-muted)]">
@@ -583,7 +581,7 @@ export const CompetitiveHubModal: React.FC<CompetitiveHubModalProps> = ({
                   className={`w-full text-left border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 hover:border-[var(--accent)] transition ${CUT}`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
                       {t.status} · {t.format.toUpperCase()}
                     </span>
                     <span className="text-[11px] font-bold text-[var(--text-secondary)]">
