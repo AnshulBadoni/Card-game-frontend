@@ -8,8 +8,6 @@ import {
   Lock,
   ScrollText,
   Swords,
-  Trophy,
-  Users,
   X,
 } from "lucide-react";
 import { api } from "../../api/client";
@@ -20,6 +18,7 @@ import type {
 } from "../../api/client";
 import type { Performer, PerformerAttributes, UserProfile } from "../../types/game";
 import { GameCard } from "../GameCard";
+import { PowerMeter } from "./PowerMeter";
 import { MediaPlayer } from "../MediaPlayer";
 import { playRoundWinChime } from "../../utils/feedback";
 import { STAKE_TIERS } from "../../utils/battleStakes";
@@ -210,6 +209,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
   const [selectedAttr, setSelectedAttr] = useState<keyof PerformerAttributes>("face");
   const [useAbility, setUseAbility] = useState(false);
   const [doubleDown, setDoubleDown] = useState(false);
+  const [activateSpecial, setActivateSpecial] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [clashModal, setClashModal] = useState<PvpRoundResult | null>(null);
@@ -793,6 +793,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           cardId,
           attribute: attrToSend,
           useAbility,
+          activateSpecial,
           doubleDown: doubleDown && !match.playerDoubleDownUsed,
           idempotencyKey: `pvp-${match.id}-r${match.currentRound}-${match.turnPhase}-${cardId}`,
         });
@@ -802,6 +803,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
       }
       setMatch(res.match);
         setUseAbility(false);
+        setActivateSpecial(false);
         setDoubleDown(false);
         if (res.user && !rewardedAppliedRef.current) {
           rewardedAppliedRef.current = true;
@@ -813,7 +815,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
         setLoading(false);
       }
     },
-    [match, loading, selectedAttr, useAbility, onUserUpdated]
+    [match, loading, selectedAttr, useAbility, activateSpecial, doubleDown, stakeCoins, onUserUpdated]
   );
 
   const copyRoomCode = async () => {
@@ -1070,9 +1072,11 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
           {/* Center Turn Banner / Attribute Picker OR Match Result */}
           {finished ? (
             <div className={`mx-auto w-full max-w-lg p-6 text-center ${PANEL} ${CUT}`}>
-              <Trophy
-                className={`mx-auto h-10 w-10 ${
-                  won ? "text-[var(--accent)]" : draw ? "text-amber-400" : "text-rose-500"
+              <img
+                src="/assets/icons/battle-trophy.jpg"
+                alt=""
+                className={`mx-auto h-14 w-14 rounded-lg object-cover ${
+                  won ? "" : draw ? "opacity-85" : "grayscale opacity-60"
                 }`}
               />
               <h2 className="mt-2 font-display text-3xl font-black uppercase italic">
@@ -1160,6 +1164,26 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
                   High-Stakes Bluff Armed: Winning this round deals 2× heart damage &amp; boosts Gold reward by +50%. Pick your card to lock it in!
                 </div>
               )}
+
+              {match.isMyTurn && !finished && (() => {
+                const readyCard =
+                  alivePlayer.find((c) => (match.playerCooldowns[c.id] ?? 0) < match.currentRound && c.specialAbility?.enabled) ??
+                  alivePlayer.find((c) => c.specialAbility?.enabled);
+                if (!readyCard?.specialAbility?.enabled) return null;
+                return (
+                  <div className="mt-2">
+                    <PowerMeter
+                      power={match.playerPower ?? 0}
+                      ability={readyCard.specialAbility}
+                      currentRound={match.currentRound}
+                      cooldownUntilRound={match.playerSpecialCooldowns?.[readyCard.id] ?? 0}
+                      armed={activateSpecial}
+                      disabled={loading}
+                      onToggleArm={() => setActivateSpecial((v) => !v)}
+                    />
+                  </div>
+                );
+              })()}
 
               {match.isMyTurn && match.turnPhase === "pick_lead" && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1670,7 +1694,7 @@ export const PvpBattleView: React.FC<PvpBattleViewProps> = ({
               onClick={handleQuickMatch}
               className={`${PRIMARY} mt-4 w-full`}
             >
-              <Users size={15} />
+              <img src="/assets/icons/battle-opponent.jpg" alt="" className="h-5 w-5 rounded-sm object-cover" />
               <span>Find Opponent</span>
             </button>
           </div>

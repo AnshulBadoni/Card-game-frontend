@@ -15,7 +15,7 @@ interface ProgressionAdminStudioProps {
   onToast: (msg: string) => void;
 }
 
-type SubSection = "levels" | "milestones" | "bots" | "rarities" | "energy" | "upgrades" | "scenes" | "announcements";
+type SubSection = "levels" | "milestones" | "bots" | "rarities" | "energy" | "upgrades" | "scenes" | "powers" | "announcements";
 
 export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
   cards,
@@ -80,6 +80,15 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
             : (config.cardUpgrades.shardCostOverrides ?? {}),
         },
         scenes: config.scenes,
+        specialAbilities: config.specialAbilities ?? {
+          enabled: true,
+          chargeOnWin: 35,
+          chargeOnLoss: 20,
+          chargeOnDraw: 15,
+          chargeOnBigDiffBonus: 15,
+          bigDiffThreshold: 10,
+          maxBonusDamage: 6,
+        },
       });
       setConfig(res.config);
       onToast("Progression & Economy configuration saved!");
@@ -102,7 +111,8 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
     { id: "energy", label: "E. Energy" },
     { id: "upgrades", label: "F. Card Upgrades" },
     { id: "scenes", label: "G. Character Scenes" },
-    { id: "announcements", label: "H. Broadcast Message" },
+    { id: "powers", label: "H. Special Powers" },
+    { id: "announcements", label: "I. Broadcast Message" },
   ];
 
   return (
@@ -1012,6 +1022,74 @@ export const ProgressionAdminStudio: React.FC<ProgressionAdminStudioProps> = ({
             </div>
             );
           })}
+        </div>
+      )}
+
+      {section === "powers" && (
+        <div className="rounded-xl border border-white/10 bg-[#121622] p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-white">Global Special Powers &amp; Power Meter</h3>
+              <p className="mt-1 text-zinc-400">
+                Enable or disable character special abilities globally and balance Power Meter charge rates.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 font-bold text-white cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.specialAbilities?.enabled ?? true}
+                onChange={(e) =>
+                  setConfig({
+                    ...config,
+                    specialAbilities: {
+                      ...(config.specialAbilities ?? {
+                        chargeOnWin: 35,
+                        chargeOnLoss: 20,
+                        chargeOnDraw: 15,
+                        chargeOnBigDiffBonus: 15,
+                        bigDiffThreshold: 10,
+                        maxBonusDamage: 6,
+                      }),
+                      enabled: e.target.checked,
+                    },
+                  })
+                }
+                className="accent-amber-400"
+              />
+              <span>Special Powers Enabled</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {[
+              { key: "chargeOnWin", label: "Charge on Win (%)", fallback: 35, min: 0, max: 100 },
+              { key: "chargeOnLoss", label: "Charge on Loss (%)", fallback: 20, min: 0, max: 100 },
+              { key: "chargeOnDraw", label: "Charge on Draw (%)", fallback: 15, min: 0, max: 100 },
+              { key: "chargeOnBigDiffBonus", label: "Big Stat Diff Bonus (%)", fallback: 15, min: 0, max: 100 },
+              { key: "bigDiffThreshold", label: "Big Diff Threshold", fallback: 10, min: 1, max: 99 },
+              { key: "maxBonusDamage", label: "Max Bonus Damage Cap", fallback: 6, min: 1, max: 15 },
+            ].map((field) => (
+              <label key={field.key} className="space-y-1">
+                <span className="text-zinc-400">{field.label}</span>
+                <input
+                  type="number"
+                  min={field.min}
+                  max={field.max}
+                  value={config.specialAbilities?.[field.key] ?? field.fallback}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      specialAbilities: {
+                        ...(config.specialAbilities ?? { enabled: true }),
+                        [field.key]: Number(e.target.value),
+                      },
+                    })
+                  }
+                  className="input-admin"
+                />
+              </label>
+            ))}
+          </div>
         </div>
       )}
 

@@ -1089,6 +1089,283 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           </div>
                         </div>
                       )}
+
+                      {/* Character Special Ability Editor */}
+                      <div className="border-t border-[#252830] pt-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className={LABEL}>Character Special Ability</span>
+                            <p className="text-[11px] text-[#8e95a2] mt-0.5">
+                              Charges from 0% to 100% during Trump Card battles and activates manually.
+                            </p>
+                          </div>
+                          <label className="inline-flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(draft.specialAbility?.enabled)}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAbility: {
+                                    enabled: e.target.checked,
+                                    name: draft.specialAbility?.name ?? "",
+                                    description: draft.specialAbility?.description ?? "",
+                                    category: draft.specialAbility?.category ?? "power_strike",
+                                    powerRequired: draft.specialAbility?.powerRequired ?? 100,
+                                    bonusDamage: draft.specialAbility?.bonusDamage ?? 2,
+                                    critChancePct: draft.specialAbility?.critChancePct ?? 35,
+                                    critMultiplier: draft.specialAbility?.critMultiplier ?? 1.75,
+                                    statDebuffAmount: draft.specialAbility?.statDebuffAmount ?? 6,
+                                    comebackHpThreshold: draft.specialAbility?.comebackHpThreshold ?? 3,
+                                    shieldBypassPct: draft.specialAbility?.shieldBypassPct ?? 50,
+                                    cooldownRounds: draft.specialAbility?.cooldownRounds ?? 0,
+                                  },
+                                })
+                              }
+                              className="accent-[var(--accent)]"
+                            />
+                            <span>Enabled</span>
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Ability Name</span>
+                            <input
+                              type="text"
+                              maxLength={60}
+                              value={draft.specialAbility?.name ?? ""}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAbility: {
+                                    enabled: draft.specialAbility?.enabled ?? false,
+                                    name: e.target.value,
+                                    description: draft.specialAbility?.description ?? "",
+                                    category: draft.specialAbility?.category ?? "power_strike",
+                                    powerRequired: draft.specialAbility?.powerRequired ?? 100,
+                                    bonusDamage: draft.specialAbility?.bonusDamage ?? 2,
+                                    critChancePct: draft.specialAbility?.critChancePct ?? 35,
+                                    critMultiplier: draft.specialAbility?.critMultiplier ?? 1.75,
+                                    statDebuffAmount: draft.specialAbility?.statDebuffAmount ?? 6,
+                                    comebackHpThreshold: draft.specialAbility?.comebackHpThreshold ?? 3,
+                                    shieldBypassPct: draft.specialAbility?.shieldBypassPct ?? 50,
+                                    cooldownRounds: draft.specialAbility?.cooldownRounds ?? 0,
+                                  },
+                                })
+                              }
+                              placeholder="e.g. Velvet Finisher"
+                              className="h-9 w-full border border-[#252830] bg-[#101216] px-3 text-xs text-white outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Category</span>
+                            <select
+                              value={draft.specialAbility?.category ?? "power_strike"}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAbility: {
+                                    enabled: draft.specialAbility?.enabled ?? false,
+                                    name: draft.specialAbility?.name ?? "",
+                                    description: draft.specialAbility?.description ?? "",
+                                    category: e.target.value as any,
+                                    powerRequired: draft.specialAbility?.powerRequired ?? 100,
+                                    bonusDamage: draft.specialAbility?.bonusDamage ?? 2,
+                                    critChancePct: draft.specialAbility?.critChancePct ?? 35,
+                                    critMultiplier: draft.specialAbility?.critMultiplier ?? 1.75,
+                                    statDebuffAmount: draft.specialAbility?.statDebuffAmount ?? 6,
+                                    comebackHpThreshold: draft.specialAbility?.comebackHpThreshold ?? 3,
+                                    shieldBypassPct: draft.specialAbility?.shieldBypassPct ?? 50,
+                                    cooldownRounds: draft.specialAbility?.cooldownRounds ?? 0,
+                                  },
+                                })
+                              }
+                              className="h-9 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                            >
+                              <option value="power_strike">Power Strike (Bonus DMG)</option>
+                              <option value="critical_strike">Critical Strike (Crit Chance &amp; Mult)</option>
+                              <option value="stat_disruption">Stat Disruption (Lower Opponent Stat)</option>
+                              <option value="comeback">Comeback (Low HP Bonus DMG)</option>
+                              <option value="shield_breaker">Shield Breaker (Bypass Defense)</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <label className="block space-y-1">
+                          <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Description</span>
+                          <input
+                            type="text"
+                            maxLength={240}
+                            value={draft.specialAbility?.description ?? ""}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                specialAbility: {
+                                  enabled: draft.specialAbility?.enabled ?? false,
+                                  name: draft.specialAbility?.name ?? "",
+                                  description: e.target.value,
+                                  category: draft.specialAbility?.category ?? "power_strike",
+                                  powerRequired: draft.specialAbility?.powerRequired ?? 100,
+                                  bonusDamage: draft.specialAbility?.bonusDamage ?? 2,
+                                  critChancePct: draft.specialAbility?.critChancePct ?? 35,
+                                  critMultiplier: draft.specialAbility?.critMultiplier ?? 1.75,
+                                  statDebuffAmount: draft.specialAbility?.statDebuffAmount ?? 6,
+                                  comebackHpThreshold: draft.specialAbility?.comebackHpThreshold ?? 3,
+                                  shieldBypassPct: draft.specialAbility?.shieldBypassPct ?? 50,
+                                  cooldownRounds: draft.specialAbility?.cooldownRounds ?? 0,
+                                },
+                              })
+                            }
+                            placeholder="Deals +2 bonus damage when Power reaches 100%."
+                            className="h-9 w-full border border-[#252830] bg-[#101216] px-3 text-xs text-white outline-none focus:border-[var(--accent)]"
+                          />
+                        </label>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Power Req %</span>
+                            <input
+                              type="number"
+                              min={50}
+                              max={100}
+                              value={draft.specialAbility?.powerRequired ?? 100}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAbility: {
+                                    ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "power_strike", powerRequired: 100, bonusDamage: 2 }),
+                                    powerRequired: Number(e.target.value),
+                                  },
+                                })
+                              }
+                              className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Bonus DMG</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={10}
+                              value={draft.specialAbility?.bonusDamage ?? 2}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAbility: {
+                                    ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "power_strike", powerRequired: 100, bonusDamage: 2 }),
+                                    bonusDamage: Number(e.target.value),
+                                  },
+                                })
+                              }
+                              className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Cooldown (Rds)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={5}
+                              value={draft.specialAbility?.cooldownRounds ?? 0}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAbility: {
+                                    ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "power_strike", powerRequired: 100, bonusDamage: 2 }),
+                                    cooldownRounds: Number(e.target.value),
+                                  },
+                                })
+                              }
+                              className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+                          {(draft.specialAbility?.category ?? "power_strike") === "critical_strike" && (
+                            <label className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Crit %</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                value={draft.specialAbility?.critChancePct ?? 35}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    specialAbility: {
+                                      ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "critical_strike", powerRequired: 100, bonusDamage: 2 }),
+                                      critChancePct: Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                              />
+                            </label>
+                          )}
+                          {draft.specialAbility?.category === "stat_disruption" && (
+                            <label className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Stat Debuff</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={25}
+                                value={draft.specialAbility?.statDebuffAmount ?? 6}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    specialAbility: {
+                                      ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "stat_disruption", powerRequired: 100, bonusDamage: 1 }),
+                                      statDebuffAmount: Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                              />
+                            </label>
+                          )}
+                          {draft.specialAbility?.category === "comeback" && (
+                            <label className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Low HP Threshold</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={10}
+                                value={draft.specialAbility?.comebackHpThreshold ?? 3}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    specialAbility: {
+                                      ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "comeback", powerRequired: 100, bonusDamage: 2 }),
+                                      comebackHpThreshold: Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                              />
+                            </label>
+                          )}
+                          {draft.specialAbility?.category === "shield_breaker" && (
+                            <label className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-[#8e95a2]">Bypass %</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                value={draft.specialAbility?.shieldBypassPct ?? 50}
+                                onChange={(e) =>
+                                  setDraft({
+                                    ...draft,
+                                    specialAbility: {
+                                      ...(draft.specialAbility ?? { enabled: false, name: "", description: "", category: "shield_breaker", powerRequired: 100, bonusDamage: 2 }),
+                                      shieldBypassPct: Number(e.target.value),
+                                    },
+                                  })
+                                }
+                                className="h-8 w-full border border-[#252830] bg-[#101216] px-2.5 text-xs text-white outline-none focus:border-[var(--accent)]"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}

@@ -110,6 +110,10 @@ export interface BackendBattleState {
   aiCardHp: Record<string, number>;
   playerCooldowns: Record<string, number>;
   playerAbilityCooldowns?: Record<string, number>;
+  playerPower?: number;
+  aiPower?: number;
+  playerSpecialCooldowns?: Record<string, number>;
+  specialAbilitiesEnabled?: boolean;
   playerDebuffUntilRound?: number;
   aiDebuffUntilRound?: number;
   playerDoubleDownUsed?: boolean;
@@ -155,6 +159,11 @@ export interface PvpRoundResult {
   opponentType?: string;
   playerAbilityUsed?: string | null;
   opponentAbilityUsed?: string | null;
+  specialDamage?: number;
+  playerSpecialUsed?: string | null;
+  opponentSpecialUsed?: string | null;
+  playerSpecialCrit?: boolean;
+  opponentSpecialCrit?: boolean;
   typeAdvantage?: "player" | "opponent" | "none";
   debuffAppliedTo?: "player" | "opponent" | null;
   modifier?: RoundModifier;
@@ -211,6 +220,9 @@ export interface PvpMatchState {
   opponentCardHp: Record<string, number>;
   playerCooldowns: Record<string, number>;
   playerAbilityCooldowns?: Record<string, number>;
+  playerPower?: number;
+  opponentPower?: number;
+  playerSpecialCooldowns?: Record<string, number>;
   playerDebuffUntilRound?: number;
   opponentDebuffUntilRound?: number;
   playerDoubleDownUsed?: boolean;
@@ -464,6 +476,7 @@ export const api = {
         playerCardId: string;
         attribute: keyof PerformerAttributes;
         useAbility?: boolean;
+        activateSpecial?: boolean;
         doubleDown?: boolean;
       }
     ) =>
@@ -485,6 +498,11 @@ export const api = {
           aiType?: string;
           playerAbilityUsed?: string | null;
           aiAbilityUsed?: string | null;
+          specialDamage?: number;
+          playerSpecialUsed?: string | null;
+          aiSpecialUsed?: string | null;
+          playerSpecialCrit?: boolean;
+          aiSpecialCrit?: boolean;
           typeAdvantage?: "player" | "ai" | "none";
           debuffAppliedTo?: "player" | "ai" | null;
           modifier?: RoundModifier;
@@ -536,6 +554,7 @@ export const api = {
         cardId: string;
         attribute?: keyof PerformerAttributes;
         useAbility?: boolean;
+        activateSpecial?: boolean;
         doubleDown?: boolean;
         idempotencyKey?: string;
       }

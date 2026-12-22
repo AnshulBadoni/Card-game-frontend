@@ -2633,6 +2633,24 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
               </div>
             </div>
 
+            {popupCard.specialAbility?.enabled && popupCard.specialAbility.name && (
+              <div className="border border-amber-500/35 bg-amber-950/25 p-3 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    Special Power · {popupCard.specialAbility.name}
+                  </span>
+                  <span className="bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">
+                    {popupCard.specialAbility.powerRequired ?? 100}% Power · +{popupCard.specialAbility.bonusDamage ?? 0} DMG
+                  </span>
+                </div>
+                {popupCard.specialAbility.description && (
+                  <p className="text-[11px] text-zinc-300 leading-snug">
+                    {popupCard.specialAbility.description}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-col gap-2 py-1">
               {STAT_BARS.map(({ key, label }) => {
                 const val = popupCard.attributes[key] ?? 80;

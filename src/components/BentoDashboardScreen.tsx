@@ -22,6 +22,7 @@ import type {
   Performer,
   UserProfile,
 } from "../types/game";
+import { resolveMediaUrl } from "../utils/mediaUrl";
 import { DailyContractsPanel } from "./DailyContractsPanel";
 import { GameCard } from "./GameCard";
 import { ConfettiCelebration } from "./ConfettiCelebration";
@@ -94,6 +95,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
   cards,
   ownedIds,
   events,
+  leaderboard = [],
   playerName = "Player",
   level = 1,
   userXpPct = 0,
@@ -155,8 +157,34 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
     resetIn: string;
     nextTask: string;
   } | null>(null);
+  const [recentBattles, setRecentBattles] = useState<
+    {
+      id: string;
+      kind: "pve" | "pvp";
+      mode: string;
+      opponentName: string;
+      result: "win" | "loss" | "draw";
+      playerScore: number;
+      opponentScore: number;
+      ratingDelta: number;
+      date: string;
+    }[]
+  >([]);
+  const [weeklyRatingDelta, setWeeklyRatingDelta] = useState<number | null>(null);
+  const [nextTournament, setNextTournament] = useState<{
+    id: string;
+    name: string;
+    status: string;
+    startsAt?: string;
+    prizePoolCoins?: number;
+    prizePoolShards?: number;
+  } | null>(null);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const existingSheetRef = useRef<HTMLDivElement | null>(null);
+  const clubSheetRef = useRef<HTMLDivElement | null>(null);
+  const [existingStickyTop, setExistingStickyTop] = useState(0);
   const scrollAnimRefs = useRef<(HTMLElement | null)[]>([]);
   const scrollRafRef = useRef<number | null>(null);
   const sliderRef = useRef<HTMLDivElement | null>(null);
@@ -218,7 +246,9 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       api.marketplace.packs().catch(() => null),
       api.marketplace.packInventory().catch(() => null),
       api.progression.getSummary().catch(() => null),
-    ]).then(([contractsRes, packsRes, invRes, progRes]) => {
+      api.ranked.history(25).catch(() => null),
+      api.tournaments.list().catch(() => null),
+    ]).then(([contractsRes, packsRes, invRes, progRes, historyRes, tourneyRes]) => {
       if (cancelled) return;
       if (contractsRes) {
         const a = contractsRes.assignment;
@@ -254,6 +284,29 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       }
       if (progRes?.progression?.highestBotRank) {
         setRankName(progRes.progression.highestBotRank);
+      }
+      if (historyRes?.history) {
+        setRecentBattles(historyRes.history.slice(0, 3));
+        const weekAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const delta = historyRes.history
+          .filter((h) => new Date(h.date).getTime() >= weekAgoMs)
+          .reduce((sum, h) => sum + (h.ratingDelta ?? 0), 0);
+        setWeeklyRatingDelta(delta);
+      }
+      if (tourneyRes?.tournaments && tourneyRes.tournaments.length > 0) {
+        const activeOrOpen =
+          tourneyRes.tournaments.find((t) => t.status === "active" || t.status === "registration") ??
+          tourneyRes.tournaments[0];
+        if (activeOrOpen) {
+          setNextTournament({
+            id: String(activeOrOpen.id ?? activeOrOpen._id ?? ""),
+            name: String(activeOrOpen.name ?? "Weekly Cup"),
+            status: String(activeOrOpen.status ?? "upcoming"),
+            startsAt: activeOrOpen.startsAt,
+            prizePoolCoins: activeOrOpen.prizePoolCoins,
+            prizePoolShards: activeOrOpen.prizePoolShards,
+          });
+        }
       }
     });
     return () => {
@@ -444,6 +497,21 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       const opacity = 1 - progress * 0.45;
       bgEl.style.transform = `scale(${scale.toFixed(3)})`;
       bgEl.style.opacity = opacity.toFixed(3);
+
+      // Second Bento layer (THE CLUB) slides over the pinned existing Bento section
+      const existingEl = existingSheetRef.current;
+      const clubEl = clubSheetRef.current;
+      if (existingEl && clubEl) {
+        const cRect = container.getBoundingClientRect();
+        const clubRect = clubEl.getBoundingClientRect();
+        const vh = cRect.height || container.clientHeight || 700;
+        const overlapPx = cRect.bottom - clubRect.top;
+        const clubProgress = Math.min(1, Math.max(0, overlapPx / (vh * 0.85)));
+        const eScale = 1 - clubProgress * 0.07;
+        const eBrightness = 1 - clubProgress * 0.45;
+        existingEl.style.transform = `scale(${eScale.toFixed(3)})`;
+        existingEl.style.filter = `brightness(${eBrightness.toFixed(3)})`;
+      }
     });
   }, []);
 
@@ -555,12 +623,30 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
       setBentoBlurPct(next.blurPct);
       setBentoHeroMode(next.heroMode);
     };
+    const updateStickyTop = () => {
+      const c = mainRef.current;
+      const e = existingSheetRef.current;
+      if (!c || !e) return;
+      setExistingStickyTop(Math.min(0, Math.floor(c.clientHeight - e.offsetHeight)));
+    };
+    updateStickyTop();
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updateStickyTop)
+        : null;
+    if (ro) {
+      if (mainRef.current) ro.observe(mainRef.current);
+      if (existingSheetRef.current) ro.observe(existingSheetRef.current);
+    }
     window.addEventListener("focus", bump);
+    window.addEventListener("resize", updateStickyTop);
     window.addEventListener(BENTO_SETTINGS_EVENT, syncBentoSettings);
     window.addEventListener("storage", syncBentoSettings);
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      ro?.disconnect();
       window.removeEventListener("focus", bump);
+      window.removeEventListener("resize", updateStickyTop);
       window.removeEventListener(BENTO_SETTINGS_EVENT, syncBentoSettings);
       window.removeEventListener("storage", syncBentoSettings);
       document.removeEventListener("visibilitychange", onVis);
@@ -921,11 +1007,13 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
 
         {/* ── 2. SLIDING BENTO SHEET (HARD CHAMFERED TOP MATCHING BENTO CARDS) ── */}
         <div
+          ref={existingSheetRef}
           style={{
+            top: `${existingStickyTop}px`,
             backgroundColor: isLight ? "#F4F5F7" : "#000000",
             color: isLight ? "#141619" : "#F3F4F6",
           }}
-          className="relative z-10 -mt-9 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-2.5 pb-6 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] lg:px-6 lg:pt-4 lg:pb-6"
+          className="sticky z-10 -mt-9 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-2.5 pb-16 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] transition-[transform,filter] duration-100 ease-out will-change-transform origin-center lg:px-6 lg:pt-4 lg:pb-20"
         >
           {/* Sheet handle */}
           <div className="mb-2 flex justify-center lg:hidden" aria-hidden="true">
@@ -1206,7 +1294,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
 
                   {/* Character artwork */}
                   <img
-                    src="/public/assets/temp/online.png"
+                    src="/assets/temp/online.png"
                     alt=""
                     aria-hidden="true"
                     className="absolute right-[26%] bottom-0 h-[78%] w-[75%] object-contain object-bottom pointer-events-none select-none transition-transform duration-300 group-hover:scale-105"
@@ -1226,7 +1314,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 >
                   {/* Character artwork */}
                   <img
-                    src="/public/assets/temp/bot.png"
+                    src="/assets/temp/bot.png"
                     alt=""
                     aria-hidden="true"
                     className="absolute right-[-12%] bottom-0 h-[78%] w-[75%] object-contain object-bottom pointer-events-none select-none transition-transform duration-300 group-hover:scale-105"
@@ -1841,7 +1929,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 aria-hidden="true"
                 className="pointer-events-none absolute bottom-0 left-1 h-[92%] w-[34%] select-none object-contain object-bottom"
               />
-              <div className="relative z-10 ml-auto flex max-w-[64%] items-center justify-end gap-2 text-right">
+              <div className="relative pb-64 z-10 ml-auto flex max-w-[64%] items-center justify-end gap-2 text-right">
                 <div className="flex items-center gap-1.5">
                   <BookOpen size={15} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
                   <span
@@ -1878,7 +1966,574 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             </button>
           </div>
         </div>
+
+        {/* ── 3. SECOND BENTO LAYER — THE CLUB (COMPETITIVE & SOCIAL) ── */}
+        {(() => {
+          const topThree = leaderboard.slice(0, 3);
+          const selfIdx = leaderboard.findIndex(
+            (e) => e.isSelf || e.player.toLowerCase() === playerName.toLowerCase()
+          );
+          const selfEntry = selfIdx >= 0 ? leaderboard[selfIdx] : null;
+          const prevEntry = selfIdx > 0 ? leaderboard[selfIdx - 1] : null;
+          const nextEntry =
+            selfIdx >= 0 && selfIdx + 1 < leaderboard.length ? leaderboard[selfIdx + 1] : null;
+          const ratingGap =
+            selfEntry && prevEntry ? Math.max(0, prevEntry.rating - selfEntry.rating) : null;
+
+          const formatRelativeTime = (iso: string) => {
+            const diffMs = Math.max(0, Date.now() - new Date(iso).getTime());
+            const mins = Math.floor(diffMs / 60_000);
+            if (mins < 1) return "Just now";
+            if (mins < 60) return `${mins}m ago`;
+            const hrs = Math.floor(mins / 60);
+            if (hrs < 24) return `${hrs}h ago`;
+            const days = Math.floor(hrs / 24);
+            return `${days}d ago`;
+          };
+
+          const formatCountdown = (iso?: string) => {
+            if (!iso) return "Scheduled";
+            const diffMs = new Date(iso).getTime() - Date.now();
+            if (diffMs <= 0) return "Live now";
+            const days = Math.floor(diffMs / 86_400_000);
+            const hrs = Math.floor((diffMs % 86_400_000) / 3_600_000);
+            return days > 0 ? `${days}d ${hrs}h left` : `${hrs}h left`;
+          };
+
+          return (
+            <section
+              ref={clubSheetRef}
+              aria-label="The Club"
+              style={{
+                backgroundColor: isLight ? "#ECEEF3" : "#050609",
+                color: isLight ? "#141619" : "#F3F4F6",
+              }}
+              className="relative z-20 mt-6 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-3.5 pb-24 shadow-[0_-20px_50px_rgba(0,0,0,0.7)] lg:px-6 lg:pt-5 lg:pb-14"
+            >
+              {/* Sheet handle + section header */}
+              <div className="mb-3 flex flex-col items-center">
+                <div
+                  style={{
+                    backgroundColor: isLight
+                      ? "rgba(20,22,25,0.18)"
+                      : "rgba(255,255,255,0.22)",
+                  }}
+                  className="mb-2.5 h-1 w-10 rounded-full"
+                />
+                <div className="flex w-full items-baseline justify-between">
+                  <div>
+                    <span
+                      style={{ color: isLight ? "#4E5766" : "#8E96A8" }}
+                      className="text-[10px] font-black uppercase tracking-[0.18em]"
+                    >
+                      Competitive Social Layer
+                    </span>
+                    <h2 className="font-display text-xl font-black uppercase italic tracking-tight">
+                      The Club
+                    </h2>
+                  </div>
+                  <span
+                    style={{
+                      backgroundColor: isLight ? "#DDE2EC" : "#151822",
+                      color: isLight ? "#3E4756" : "#A8B0C2",
+                    }}
+                    className={`px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${BTN_CUT}`}
+                  >
+                    Season Ladder
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
+                {/* A. GLOBAL LEADERBOARD — Full-Width Feature Tile (Deep Blue) */}
+                <div
+                  style={{
+                    backgroundColor: isLight ? "#D1E2FC" : "#142642",
+                    borderColor: isLight ? "#ABC7F5" : "#233E6B",
+                    color: isLight ? "#041E49" : "#FFFFFF",
+                  }}
+                  className={`col-span-2 lg:col-span-12 flex flex-col gap-3 border p-4 lg:p-5 ${BENTO_CUT}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span
+                        style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
+                        className="text-[10px] font-black uppercase tracking-[0.14em]"
+                      >
+                        Global Leaderboard
+                      </span>
+                      <div className="text-base font-black leading-tight">
+                        Top Contenders
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLeaderboardOpen(true)}
+                      style={{
+                        backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
+                        color: isLight ? "#FFFFFF" : "#041E49",
+                      }}
+                      className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
+                    >
+                      <span>View Full</span>
+                      <ArrowUpRight size={13} />
+                    </button>
+                  </div>
+
+                  {/* Top 3 Players */}
+                  {topThree.length > 0 ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      {topThree.map((entry, idx) => {
+                        const avatarSrc = resolveMediaUrl(entry.avatarUrl);
+                        const rankAccent =
+                          idx === 0
+                            ? "#F59E0B"
+                            : idx === 1
+                            ? "#CBD5E1"
+                            : "#D97706";
+                        return (
+                          <div
+                            key={`${entry.rank}-${entry.player}`}
+                            style={{
+                              backgroundColor: isLight
+                                ? "rgba(255,255,255,0.72)"
+                                : "rgba(0,0,0,0.34)",
+                              borderColor: isLight
+                                ? "rgba(11,87,208,0.18)"
+                                : idx === 0
+                                ? "rgba(245,158,11,0.4)"
+                                : "rgba(168,199,250,0.16)",
+                            }}
+                            className={`flex flex-col gap-2 border p-2.5 ${BTN_CUT}`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                style={{
+                                  backgroundColor: rankAccent,
+                                  color: "#090B10",
+                                }}
+                                className="px-1.5 py-0.5 text-[10px] font-black tabular-nums"
+                              >
+                                #{entry.rank}
+                              </span>
+                              <span className="font-display text-sm font-black italic tabular-nums">
+                                {entry.rating}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 min-w-0">
+                              {avatarSrc ? (
+                                <img
+                                  src={avatarSrc}
+                                  alt={entry.player}
+                                  className="h-8 w-8 shrink-0 rounded-full object-cover border border-white/20"
+                                />
+                              ) : (
+                                <span
+                                  style={{
+                                    backgroundColor: isLight ? "#0B57D0" : "#25467A",
+                                    color: "#FFFFFF",
+                                  }}
+                                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-black"
+                                >
+                                  {entry.player.slice(0, 1).toUpperCase()}
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-bold leading-tight">
+                                  {entry.player}
+                                </div>
+                                {typeof entry.wins === "number" && (
+                                  <div className="text-[10px] opacity-65 tabular-nums">
+                                    {entry.wins}W
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        backgroundColor: isLight
+                          ? "rgba(255,255,255,0.5)"
+                          : "rgba(0,0,0,0.22)",
+                      }}
+                      className="p-3 text-xs font-medium opacity-80"
+                    >
+                      Leaderboard rankings are currently unavailable.
+                    </div>
+                  )}
+
+                  {/* Current User Position & Neighbors */}
+                  <div
+                    style={{
+                      backgroundColor: isLight
+                        ? "rgba(11,87,208,0.1)"
+                        : "rgba(0,0,0,0.32)",
+                      borderColor: isLight
+                        ? "rgba(11,87,208,0.2)"
+                        : "rgba(168,199,250,0.16)",
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-2 border px-3 py-2.5"
+                  >
+                    {selfEntry ? (
+                      <>
+                        <div className="flex items-center gap-3">
+                          <span className="font-display text-xl font-black italic tabular-nums">
+                            #{selfEntry.rank}
+                          </span>
+                          <div>
+                            <div className="text-xs font-black">
+                              {selfEntry.player} · {selfEntry.rating} RTG
+                            </div>
+                            <div
+                              style={{ color: isLight ? "#1D4ED8" : "#A8C7FA" }}
+                              className="text-[11px] font-semibold"
+                            >
+                              {weeklyRatingDelta !== null
+                                ? `${weeklyRatingDelta >= 0 ? "+" : ""}${weeklyRatingDelta} RTG this week`
+                                : "Active ranked standing"}
+                              {ratingGap !== null && prevEntry
+                                ? ` · ${ratingGap} RTG behind #${prevEntry.rank}`
+                                : ""}
+                            </div>
+                          </div>
+                        </div>
+                        {(prevEntry || nextEntry) && (
+                          <div
+                            style={{ color: isLight ? "#244785" : "#C4D9FC" }}
+                            className="flex items-center gap-2 text-[10px] font-bold tabular-nums"
+                          >
+                            {prevEntry && <span>Above: #{prevEntry.rank} ({prevEntry.rating})</span>}
+                            {nextEntry && <span>Below: #{nextEntry.rank} ({nextEntry.rating})</span>}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="text-xs font-semibold opacity-85">
+                        Your global rank is unavailable — complete ranked matches to place on the ladder.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* B. YOUR RIVALS — Compact Tile (Muted Crimson/Brown) */}
+                <div
+                  style={{
+                    backgroundColor: isLight ? "#F5D5D8" : "#3D1C22",
+                    borderColor: isLight ? "#E2AEB3" : "#5D2A33",
+                    color: isLight ? "#3B0912" : "#FFFFFF",
+                  }}
+                  className={`col-span-1 lg:col-span-6 flex flex-col justify-between gap-3 border p-4 ${BENTO_CUT}`}
+                >
+                  <div>
+                    <span
+                      style={{ color: isLight ? "#8C1D2E" : "#F2A0AC" }}
+                      className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    >
+                      Your Rivals
+                    </span>
+                    <div className="mt-1 text-sm font-black leading-tight">
+                      No Rivals Tracked
+                    </div>
+                    <p
+                      style={{ color: isLight ? "#6E1D2B" : "#E5B4BC" }}
+                      className="mt-1 text-[11px] leading-snug"
+                    >
+                      Challenge live players in Online PvP to establish head-to-head rivalries.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => (onOpenPvp ? onOpenPvp() : onNavigate("battle"))}
+                    style={{
+                      backgroundColor: isLight ? "#8C1D2E" : "#F2A0AC",
+                      color: isLight ? "#FFFFFF" : "#3B0912",
+                    }}
+                    className={`inline-flex h-8 w-full items-center justify-center gap-1 px-2.5 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
+                  >
+                    <span>Discover Opponents</span>
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+
+                {/* C. WEEKLY CUP — Compact Tile (Deep Violet) */}
+                <div
+                  style={{
+                    backgroundColor: isLight ? "#E4D7FF" : "#2B1D42",
+                    borderColor: isLight ? "#C9B4F8" : "#432E66",
+                    color: isLight ? "#21005D" : "#FFFFFF",
+                  }}
+                  className={`col-span-1 lg:col-span-6 flex flex-col justify-between gap-3 border p-4 ${BENTO_CUT}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
+                        className="text-[10px] font-black uppercase tracking-[0.14em]"
+                      >
+                        Weekly Cup
+                      </span>
+                      <span
+                        style={{
+                          backgroundColor: isLight ? "#D2BEFC" : "#3B285A",
+                          color: isLight ? "#21005D" : "#EADDFF",
+                        }}
+                        className="px-1.5 py-0.5 text-[9px] font-black uppercase"
+                      >
+                        {nextTournament ? nextTournament.status : "Upcoming"}
+                      </span>
+                    </div>
+                    <div className="mt-1 truncate text-sm font-black leading-tight">
+                      {nextTournament ? nextTournament.name : "Club Championship"}
+                    </div>
+                    <p
+                      style={{ color: isLight ? "#4F378B" : "#C9B8EE" }}
+                      className="mt-1 text-[11px] leading-snug"
+                    >
+                      {nextTournament
+                        ? `${formatCountdown(nextTournament.startsAt)}${
+                            nextTournament.prizePoolCoins
+                              ? ` · ${nextTournament.prizePoolCoins}G Pool`
+                              : ""
+                          }`
+                        : "Scheduled brackets & rewards opening soon."}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("battle")}
+                    style={{
+                      backgroundColor: isLight ? "#4F378B" : "#D0BCFF",
+                      color: isLight ? "#FFFFFF" : "#21005D",
+                    }}
+                    className={`inline-flex h-8 w-full items-center justify-center gap-1 px-2.5 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
+                  >
+                    <span>{nextTournament ? "Compete" : "View Arena"}</span>
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+
+                {/* D. RECENT BATTLES — Full-Width Tile (Deep Teal) */}
+                <div
+                  style={{
+                    backgroundColor: isLight ? "#B7E2DF" : "#0F3331",
+                    borderColor: isLight ? "#8BC8C3" : "#1C5450",
+                    color: isLight ? "#062A28" : "#FFFFFF",
+                  }}
+                  className={`col-span-2 lg:col-span-12 flex flex-col gap-2.5 border p-4 lg:p-5 ${BENTO_CUT}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span
+                        style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
+                        className="text-[10px] font-black uppercase tracking-[0.14em]"
+                      >
+                        Recent Battles
+                      </span>
+                      <div className="text-base font-black leading-tight">
+                        Latest Match Log
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("battle")}
+                      style={{
+                        backgroundColor: isLight ? "#0F5B56" : "#80D9D2",
+                        color: isLight ? "#FFFFFF" : "#062A28",
+                      }}
+                      className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
+                    >
+                      <span>View History</span>
+                      <ArrowUpRight size={13} />
+                    </button>
+                  </div>
+
+                  {recentBattles.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {recentBattles.map((m) => {
+                        const won = m.result === "win";
+                        const draw = m.result === "draw";
+                        return (
+                          <div
+                            key={m.id}
+                            style={{
+                              backgroundColor: isLight
+                                ? "rgba(255,255,255,0.65)"
+                                : "rgba(0,0,0,0.28)",
+                              borderColor: isLight
+                                ? "rgba(15,91,86,0.16)"
+                                : "rgba(128,217,210,0.16)",
+                            }}
+                            className="flex items-center justify-between gap-2 border px-3 py-2"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                style={{
+                                  backgroundColor: won
+                                    ? "#16A34A"
+                                    : draw
+                                    ? "#D97706"
+                                    : "#E11D48",
+                                  color: "#FFFFFF",
+                                }}
+                                className="grid h-7 w-7 shrink-0 place-items-center text-[10px] font-black uppercase"
+                              >
+                                {won ? "W" : draw ? "D" : "L"}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-bold">
+                                  {m.opponentName}
+                                </div>
+                                <div
+                                  style={{ color: isLight ? "#144C48" : "#A2DBD6" }}
+                                  className="text-[10px] font-medium"
+                                >
+                                  {m.playerScore}–{m.opponentScore} · {formatRelativeTime(m.date)}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              style={{
+                                color:
+                                  m.ratingDelta > 0
+                                    ? isLight
+                                      ? "#15803D"
+                                      : "#4ADE80"
+                                    : m.ratingDelta < 0
+                                    ? isLight
+                                      ? "#BE123C"
+                                      : "#FB7185"
+                                    : isLight
+                                    ? "#475569"
+                                    : "#94A3B8",
+                              }}
+                              className="shrink-0 text-xs font-black tabular-nums"
+                            >
+                              {m.ratingDelta > 0
+                                ? `+${m.ratingDelta}`
+                                : m.ratingDelta}{" "}
+                              RTG
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        backgroundColor: isLight
+                          ? "rgba(255,255,255,0.5)"
+                          : "rgba(0,0,0,0.22)",
+                      }}
+                      className="flex items-center justify-between gap-3 p-3 text-xs"
+                    >
+                      <span className="font-medium opacity-85">
+                        No recent battles recorded yet.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("battle")}
+                        className="shrink-0 font-black uppercase tracking-wider underline cursor-pointer"
+                      >
+                        Battle Now
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+          );
+        })()}
       </div>
+
+      {/* ── Full Leaderboard Modal ── */}
+      {leaderboardOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center"
+          onClick={() => setLeaderboardOpen(false)}
+        >
+          <div
+            className={`w-full max-w-md max-h-[80vh] flex flex-col rounded-xl p-4 ${
+              isLight
+                ? "bg-[#F8F9FF] text-[#191C20]"
+                : "bg-[#141720] text-[#E2E2E9] border border-white/10"
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-base font-black uppercase tracking-wide">
+                Global Leaderboard
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLeaderboardOpen(false)}
+                className={`grid h-8 w-8 place-items-center rounded-lg cursor-pointer ${
+                  isLight
+                    ? "bg-[#ECEEF4] text-[#44474F] hover:text-[#191C20]"
+                    : "bg-[#282A2F] text-[#C4C6D0] hover:text-[#E2E2E9]"
+                }`}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-white/10 pr-1">
+              {leaderboard.length === 0 ? (
+                <div className="py-6 text-center text-xs opacity-70">
+                  No leaderboard entries available.
+                </div>
+              ) : (
+                leaderboard.map((entry) => {
+                  const avatarSrc = resolveMediaUrl(entry.avatarUrl);
+                  return (
+                    <div
+                      key={`${entry.rank}-${entry.player}`}
+                      className={`flex items-center justify-between gap-2 py-2.5 px-2 ${
+                        entry.isSelf ? "bg-blue-500/15" : ""
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 text-xs font-black tabular-nums opacity-80">
+                          #{entry.rank}
+                        </span>
+                        {avatarSrc ? (
+                          <img
+                            src={avatarSrc}
+                            alt={entry.player}
+                            className="h-7 w-7 shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-600 text-[11px] font-black text-white">
+                            {entry.player.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold">
+                            {entry.player}
+                            {entry.isSelf ? " (You)" : ""}
+                          </div>
+                          {typeof entry.wins === "number" && (
+                            <div className="text-[10px] opacity-65">
+                              {entry.wins}W · {entry.losses ?? 0}L
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-xs font-black tabular-nums">
+                        {entry.rating} RTG
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Daily Contracts Modal ── */}
       {contractsOpen && (

@@ -1,5 +1,5 @@
 import React from "react";
-import { Coins, RotateCcw, Trophy } from "lucide-react";
+import { Coins, RotateCcw } from "lucide-react";
 import { BattleMatchState } from "../../battle/types";
 
 interface BattleResultProps {
@@ -31,8 +31,12 @@ export const BattleResult: React.FC<BattleResultProps> = ({
   return (
     <div className="flex-1 flex items-center justify-center p-6">
       <div className="w-full max-w-md rounded-2xl border-2 border-[#5c4234] bg-[#1a1213] p-6 text-center shadow-2xl flex flex-col items-center gap-4">
-        <div className="w-14 h-14 rounded-full border-2 border-[#c9a96e] bg-[#2a1d17] flex items-center justify-center text-[#c9a96e]">
-          <Trophy className="w-7 h-7" />
+        <div className="w-14 h-14 rounded-full border-2 border-[#c9a96e] bg-[#2a1d17] overflow-hidden flex items-center justify-center">
+          <img
+            src="/assets/icons/battle-trophy.jpg"
+            alt=""
+            className={`w-full h-full object-cover ${outcome === "victory" ? "" : "grayscale opacity-65"}`}
+          />
         </div>
 
         <div>

@@ -31,6 +31,28 @@ export interface PerformerBio {
   traits?: string[];
 }
 
+export type SpecialAbilityCategory =
+  | "power_strike"
+  | "critical_strike"
+  | "stat_disruption"
+  | "comeback"
+  | "shield_breaker";
+
+export interface CardSpecialAbility {
+  enabled: boolean;
+  name: string;
+  description: string;
+  category: SpecialAbilityCategory;
+  powerRequired: number;
+  bonusDamage: number;
+  critChancePct?: number;
+  critMultiplier?: number;
+  statDebuffAmount?: number;
+  comebackHpThreshold?: number;
+  shieldBypassPct?: number;
+  cooldownRounds?: number;
+}
+
 export interface Performer {
   id: string;
   name: string;
@@ -58,6 +80,7 @@ export interface Performer {
   winVideoUrls?: string[];
   loseVideoUrls?: string[];
   bio?: PerformerBio;
+  specialAbility?: CardSpecialAbility;
 }
 
 export interface UserProfile {
