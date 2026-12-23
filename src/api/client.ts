@@ -1297,4 +1297,313 @@ export const api = {
         body: JSON.stringify(config),
       }),
   },
+
+  exchange: {
+    myInstances: () =>
+      request<{
+        instances: {
+          id: string;
+          instanceId: string;
+          cardId: string;
+          card: Performer;
+          rarity: string;
+          edition: string;
+          serialNumber: number | null;
+          maxSupply: number | null;
+          cardLevel: number;
+          stars: number;
+          acquisitionSource: string;
+          acquisitionCost: number;
+          acquiredAt: string;
+          tradable: boolean;
+          tradableInMarketplace: boolean;
+          tradableInAuction: boolean;
+          giftable: boolean;
+          status: "owned" | "listed" | "in_auction" | "frozen";
+          listingId: string | null;
+          auctionId: string | null;
+          estimatedMarketValue: number | null;
+          lastSalePrice: number | null;
+        }[];
+        portfolio: {
+          totalInstances: number;
+          totalEstimatedValue: number;
+          totalAcquisitionCost: number;
+          limitedEditionsCount: number;
+          listedCount: number;
+          inAuctionCount: number;
+        };
+      }>("/exchange/my-instances"),
+    searchPlayers: (q: string) =>
+      request<{ players: { id: string; username: string; level: number; rating: number }[] }>(
+        `/exchange/players/search?q=${encodeURIComponent(q)}`
+      ),
+    listings: (params?: {
+      q?: string;
+      rarity?: string;
+      edition?: string;
+      cardType?: string;
+      minPrice?: number;
+      maxPrice?: number;
+      minLevel?: number;
+      sort?: string;
+      page?: number;
+    }) => {
+      const qs = new URLSearchParams();
+      if (params?.q) qs.set("q", params.q);
+      if (params?.rarity) qs.set("rarity", params.rarity);
+      if (params?.edition) qs.set("edition", params.edition);
+      if (params?.cardType) qs.set("cardType", params.cardType);
+      if (params?.minPrice) qs.set("minPrice", String(params.minPrice));
+      if (params?.maxPrice) qs.set("maxPrice", String(params.maxPrice));
+      if (params?.minLevel) qs.set("minLevel", String(params.minLevel));
+      if (params?.sort) qs.set("sort", params.sort);
+      if (params?.page) qs.set("page", String(params.page));
+      return request<{
+        page: number;
+        total: number;
+        totalPages: number;
+        listings: {
+          id: string;
+          instanceId: string;
+          cardId: string;
+          card: Performer;
+          sellerId: string;
+          sellerUsername: string;
+          price: number;
+          rarity: string;
+          edition: string;
+          serialNumber: number | null;
+          maxSupply: number | null;
+          cardLevel: number;
+          stars: number;
+          expiresAt: string;
+          createdAt: string;
+        }[];
+      }>(`/exchange/listings?${qs.toString()}`);
+    },
+    createListing: (body: { cardInstanceId: string; price: number; durationHours: number }) =>
+      request<{ listingId: string }>("/exchange/listings", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    buyListing: (id: string, idempotencyKey?: string) =>
+      request<{ user: UserProfile; txId: string; instanceId: string; pricePaid: number; fee: number }>(
+        `/exchange/listings/${id}/buy`,
+        { method: "POST", body: JSON.stringify({ idempotencyKey }) }
+      ),
+    cancelListing: (id: string) =>
+      request<{ cancelled: boolean }>(`/exchange/listings/${id}/cancel`, { method: "POST" }),
+
+    auctions: (params?: { rarity?: string; edition?: string; page?: number }) => {
+      const qs = new URLSearchParams();
+      if (params?.rarity) qs.set("rarity", params.rarity);
+      if (params?.edition) qs.set("edition", params.edition);
+      if (params?.page) qs.set("page", String(params.page));
+      return request<{
+        page: number;
+        total: number;
+        totalPages: number;
+        auctions: {
+          id: string;
+          instanceId: string;
+          cardId: string;
+          card: Performer;
+          sellerId: string;
+          sellerUsername: string;
+          startingBid: number;
+          hasReserve: boolean;
+          buyNowPrice: number | null;
+          minBidIncrement: number;
+          currentBid: number;
+          highestBidderId: string | null;
+          highestBidderUsername: string | null;
+          bidCount: number;
+          uniqueBiddersCount: number;
+          rarity: string;
+          edition: string;
+          serialNumber: number | null;
+          maxSupply: number | null;
+          cardLevel: number;
+          stars: number;
+          endsAt: string;
+        }[];
+      }>(`/exchange/auctions?${qs.toString()}`);
+    },
+    getAuction: (id: string) =>
+      request<{
+        auction: any;
+        bids: { id: string; bidderUsername: string; amount: number; isBuyNow: boolean; createdAt: string }[];
+      }>(`/exchange/auctions/${id}`),
+    createAuction: (body: {
+      cardInstanceId: string;
+      startingBid: number;
+      reservePrice?: number | null;
+      buyNowPrice?: number | null;
+      durationHours: number;
+      minBidIncrement?: number;
+    }) =>
+      request<{ auctionId: string; user: UserProfile }>("/exchange/auctions", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    bidAuction: (id: string, amount: number, idempotencyKey?: string) =>
+      request<{ user: UserProfile; currentBid: number; endsAt: string }>(
+        `/exchange/auctions/${id}/bid`,
+        { method: "POST", body: JSON.stringify({ amount, idempotencyKey }) }
+      ),
+    buyNowAuction: (id: string, idempotencyKey?: string) =>
+      request<{ user: UserProfile; txId: string }>(`/exchange/auctions/${id}/buy-now`, {
+        method: "POST",
+        body: JSON.stringify({ idempotencyKey }),
+      }),
+    cancelAuction: (id: string) =>
+      request<{ cancelled: boolean }>(`/exchange/auctions/${id}/cancel`, { method: "POST" }),
+
+    sendGift: (body: { cardInstanceId: string; recipientId: string; message?: string; idempotencyKey?: string }) =>
+      request<{ user: UserProfile; txId: string; recipientUsername: string; instanceId: string }>(
+        "/exchange/gifts",
+        { method: "POST", body: JSON.stringify(body) }
+      ),
+
+    cardMarket: (cardId: string, range: "24h" | "7d" | "30d" | "90d" | "1y" | "all" = "30d") =>
+      request<{
+        card: Performer;
+        profile: {
+          cardId: string;
+          estimatedMarketValue: number | null;
+          valuationConfidence: "high" | "medium" | "low" | "insufficient";
+          lastSalePrice: number | null;
+          previousSalePrice: number | null;
+          averageSalePrice: number | null;
+          avg24h: number | null;
+          avg7d: number | null;
+          avg30d: number | null;
+          change24hPct: number | null;
+          change7dPct: number | null;
+          change30dPct: number | null;
+          allTimeHigh: number | null;
+          allTimeLow: number | null;
+          totalSales: number;
+          totalVolume: number;
+          activeListingsCount: number;
+          lowestListing: number | null;
+          highestListing: number | null;
+          uniqueOwners: number;
+          totalCopies: number;
+          availableCopies: number;
+        };
+        chart: {
+          date: string;
+          avgPrice: number;
+          minPrice: number;
+          maxPrice: number;
+          lastPrice: number;
+          salesCount: number;
+          volume: number;
+        }[];
+        recentTransactions: {
+          txId: string;
+          instanceId: string;
+          edition: string;
+          txType: string;
+          sellerUsername: string;
+          buyerUsername: string;
+          goldAmount: number;
+          marketplaceFee: number;
+          countsTowardMarketPrice: boolean;
+          createdAt: string;
+        }[];
+        activeListings: {
+          id: string;
+          instanceId: string;
+          sellerUsername: string;
+          price: number;
+          edition: string;
+          cardLevel: number;
+          stars: number;
+          expiresAt: string;
+        }[];
+        activeAuctions: {
+          id: string;
+          instanceId: string;
+          sellerUsername: string;
+          currentBid: number;
+          startingBid: number;
+          buyNowPrice: number | null;
+          bidCount: number;
+          endsAt: string;
+        }[];
+        editionSupply: {
+          edition: string;
+          totalCopies: number;
+          listedCount: number;
+          auctionCount: number;
+        }[];
+      }>(`/exchange/cards/${cardId}/market?range=${range}`),
+
+    releases: () =>
+      request<{
+        releases: {
+          id: string;
+          title: string;
+          cardId: string;
+          card: Performer;
+          editionName: string;
+          rarity: string;
+          editionArtworkUrl: string;
+          totalSupply: number;
+          claimedCount: number;
+          remainingSupply: number;
+          serialNumbering: boolean;
+          releaseAt: string;
+          endAt: string | null;
+          earlyAccessEnabled: boolean;
+          releasePrice: number;
+          maxPerPlayer: number;
+          acquisitionMethod: string;
+          status: string;
+        }[];
+      }>("/exchange/releases"),
+    claimRelease: (id: string) =>
+      request<{ user: UserProfile; instanceId: string; serialNumber: number | null; totalSupply: number }>(
+        `/exchange/releases/${id}/claim`,
+        { method: "POST" }
+      ),
+
+    adminOverview: () => request<{ overview: any }>("/exchange/admin/overview"),
+    adminGetConfig: () => request<{ config: Record<string, any> }>("/exchange/admin/config"),
+    adminSaveConfig: (cfg: Record<string, any>) =>
+      request<{ config: Record<string, any> }>("/exchange/admin/config", {
+        method: "PUT",
+        body: JSON.stringify(cfg),
+      }),
+    adminReleases: () => request<{ releases: any[] }>("/exchange/admin/releases"),
+    adminCreateRelease: (body: Record<string, any>) =>
+      request<{ release: any }>("/exchange/admin/releases", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    adminUpdateRelease: (id: string, status: "active" | "paused" | "cancelled") =>
+      request<{ release: any }>(`/exchange/admin/releases/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    adminGrantCard: (body: { userId: string; cardId: string; edition?: string; tradable?: boolean }) =>
+      request<{ instanceId: string }>("/exchange/admin/grant", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    adminFreezeInstance: (instanceId: string, freeze: boolean, reason?: string) =>
+      request<{ instanceId: string; status: string }>(`/exchange/admin/instances/${instanceId}/freeze`, {
+        method: "POST",
+        body: JSON.stringify({ freeze, reason }),
+      }),
+    adminTransactions: (params?: { txType?: string; q?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.txType) qs.set("txType", params.txType);
+      if (params?.q) qs.set("q", params.q);
+      return request<{ transactions: any[] }>(`/exchange/admin/transactions?${qs.toString()}`);
+    },
+  },
 };

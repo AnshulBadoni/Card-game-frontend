@@ -141,7 +141,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     aria-hidden="true"
                     className="
                       pointer-events-none absolute inset-x-3 bottom-0
-                      h-[2px] rounded-full bg-[var(--accent)]
+                      h-0.5 rounded-full bg-[var(--accent)]
                       md:inset-x-3.5
                     "
                   />

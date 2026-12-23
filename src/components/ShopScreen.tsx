@@ -19,6 +19,8 @@ import { GameCard, RARITY_CARD_STYLES } from "./GameCard";
 import { MobileRaritySliders } from "./MobileRaritySliders";
 import { ScratchCardReveal } from "./ScratchCardReveal";
 import { MediaPlayer } from "./MediaPlayer";
+import { ExchangeMarketPanel } from "./exchange/ExchangeMarketPanel";
+import { CardMarketTerminal } from "./exchange/CardMarketTerminal";
 
 interface ShopScreenProps {
   performers: Performer[];
@@ -35,7 +37,7 @@ interface ShopScreenProps {
   onToast?: (message: string) => void;
 }
 
-type ShopTab = "buy" | "sell" | "packs" | "avatars" | "energy";
+type ShopTab = "buy" | "exchange" | "auctions" | "releases" | "sell" | "packs" | "avatars" | "energy";
 type SortOption = "ovr-desc" | "price-asc" | "price-desc";
 
 /* ───────────── Shared style tokens (matches Dashboard & Profile) ───────────── */
@@ -189,6 +191,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
   }>({ totalShardsGained: 0, pityTriggered: false });
   const [avatarCatalog, setAvatarCatalog] = useState<AvatarItem[]>([]);
   const [ownedAvatarIds, setOwnedAvatarIds] = useState<string[]>([]);
+  const [terminalCardId, setTerminalCardId] = useState<string | null>(null);
 
   const isCardTab = activeTab === "buy" || activeTab === "sell";
   const shopMode: "buy" | "sell" = activeTab === "sell" ? "sell" : "buy";
@@ -328,6 +331,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return performers
       .filter((card) => {
+        if (shopMode === "buy" && card.limitedOnly) return false;
         if (shopMode === "sell" && !ownedIds.includes(card.id)) return false;
         if (selectedSeries !== "all" && card.series !== selectedSeries)
           return false;
@@ -408,6 +412,9 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
     accentBadge?: boolean;
   }[] = [
     { id: "buy", label: "Buy Cards", badge: performers.length },
+    { id: "exchange", label: "Player Market" },
+    { id: "auctions", label: "Auctions" },
+    { id: "releases", label: "Limited Drops" },
     { id: "sell", label: "Sell Cards", badge: ownedIds.length },
     {
       id: "packs",
@@ -1175,8 +1182,27 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
               </div>
             </div>
           )}
+
+          {(activeTab === "exchange" || activeTab === "auctions" || activeTab === "releases") && (
+            <ExchangeMarketPanel
+              mode={activeTab === "exchange" ? "listings" : activeTab}
+              onUserUpdated={onUserUpdated}
+              onRefreshData={onRefreshData}
+              onToast={onToast}
+              onOpenTerminal={(cid) => setTerminalCardId(cid)}
+            />
+          )}
         </section>
       </div>
+
+      {terminalCardId && (
+        <CardMarketTerminal
+          cardId={terminalCardId}
+          onClose={() => setTerminalCardId(null)}
+          onUserUpdated={onUserUpdated}
+          onToast={onToast}
+        />
+      )}
 
       {/* ── Pack Reveal Modal (Card-by-Card + Shards + Pity) ── */}
       {revealedCards && (

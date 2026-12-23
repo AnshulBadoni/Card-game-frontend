@@ -42,6 +42,7 @@ import { AvatarPackStudio } from "./admin/AvatarPackStudio";
 import { BotStudio } from "./admin/BotStudio";
 import { GangAdminStudio } from "./admin/GangAdminStudio";
 import { ProgressionAdminStudio } from "./admin/ProgressionAdminStudio";
+import { CardEconomyAdminStudio } from "./admin/CardEconomyAdminStudio";
 import { MediaUrlField } from "./admin/MediaUrlField";
 import { AssetsStudio } from "./admin/AssetsStudio";
 import { EcosystemAdminStudio } from "./admin/EcosystemAdminStudio";
@@ -84,7 +85,7 @@ interface TpdbPerformerResult {
   };
 }
 
-type AdminTab = "cards" | "progression" | "ecosystem" | "gang" | "stories" | "seasons" | "catalogue" | "bots" | "assets" | "tpdb";
+type AdminTab = "cards" | "progression" | "economy" | "ecosystem" | "gang" | "stories" | "seasons" | "catalogue" | "bots" | "assets" | "tpdb";
 type CardEditorTab = "core" | "media" | "bio";
 
 const TOKEN_STORAGE_KEY = "acc_tpdb_token";
@@ -107,6 +108,7 @@ const LABEL =
 const ADMIN_TABS: { id: AdminTab; label: string }[] = [
   { id: "cards", label: "Cards & TPDB" },
   { id: "progression", label: "Progression & Economy" },
+  { id: "economy", label: "Card Economy" },
   { id: "ecosystem", label: "Analytics & Events" },
   { id: "gang", label: "Gang Mode" },
   { id: "stories", label: "Story Builder" },
@@ -586,6 +588,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           <div className="anim-enter-bottom">
             <ProgressionAdminStudio cards={cards} bots={bots} onToast={onToast} />
           </div>
+        ) : adminTab === "economy" ? (
+          <div className="anim-enter-bottom">
+            <CardEconomyAdminStudio cards={cards} onToast={onToast} />
+          </div>
         ) : adminTab === "gang" ? (
           <div className="anim-enter-bottom">
             <GangAdminStudio onToast={onToast} />
@@ -926,6 +932,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             Unclassified
                           </option>
                         </select>
+                      </Field>
+                      <Field label="Limited Exclusive">
+                        <label className="flex h-9 items-center gap-2 border border-[#252830] bg-[#101216] px-2.5 text-xs text-zinc-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(draft.limitedOnly)}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                limitedOnly: e.target.checked,
+                              })
+                            }
+                            className="accent-[var(--accent)]"
+                          />
+                          <span className="truncate">Hide from Market &amp; Packs</span>
+                        </label>
                       </Field>
                       <Field label="OVR">
                         <input

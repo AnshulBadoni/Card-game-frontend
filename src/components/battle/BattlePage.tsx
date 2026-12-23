@@ -1141,7 +1141,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             </div>
           </div>
           {!finished && (
-            <div className="h-[2px] w-full bg-[var(--bg-hover)]">
+            <div className="h-0.5 w-full bg-[var(--bg-hover)]">
               <div className={`h-full transition-[width] duration-1000 ease-linear ${timeLeft <= 15 ? "bg-rose-500" : "bg-[var(--accent)]"}`} style={{ width: `${timerPct}%` }} />
             </div>
           )}

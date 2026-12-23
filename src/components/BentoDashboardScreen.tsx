@@ -716,7 +716,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           .bento-enter, .bento-gradient-move, .card-focus-pop { animation: none !important; }
         }
       `}</style>
-      <div className="mx-auto w-full max-w-md sm:max-w-2xl lg:max-w-[1360px]">
+      <div className="mx-auto w-full max-w-md sm:max-w-2xl lg:max-w-340">
         {/* ── 1. STACKED CARD DECK STICKY BACKGROUND WITH BOTTOM-BLACK 2D GEMINI MOVING GRADIENT ── */}
         <section
           ref={(el) => {
@@ -725,7 +725,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
           style={{
             backgroundColor: isLight ? "#E2E8F0" : "#000000",
           }}
-          className="sticky top-0 z-0 h-[572px] w-full overflow-hidden pt-[env(safe-area-inset-top)] lg:pt-14 transition-[transform,opacity] duration-100 ease-out will-change-transform origin-top sm:h-[612px]"
+          className="sticky top-0 z-0 h-143 w-full overflow-hidden pt-[env(safe-area-inset-top)] lg:pt-14 transition-[transform,opacity] duration-100 ease-out will-change-transform origin-top sm:h-153"
         >
           {/* Top stage backdrop: Full Image mode, Blurred Card mode, or Moving Gradient mode */}
           {bentoHeroMode === "full_image" && topDealCards[activeIndex]?.portraitUrl ? (
@@ -740,7 +740,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               />
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${
+                className={`pointer-events-none absolute inset-0 bg-linear-to-t ${
                   isLight
                     ? "from-[#F4F5F7]/85 via-transparent to-transparent"
                     : "from-black/75 via-black/15 to-transparent"
@@ -882,7 +882,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               onTouchEnd={() => {
                 isInteractingRef.current = false;
               }}
-              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-12 pt-3 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              className={`keep-card-dark relative z-10 flex h-full w-full items-start gap-0.5 overflow-x-auto px-[16%] pb-12 pt-3 cursor-grab active:cursor-grabbing sm:gap-1 sm:px-[28%] lg:px-[35%] scrollbar-none [&::-webkit-scrollbar]:hidden ${
                 isAutoSliding ? "snap-none" : "snap-x snap-proximity"
               }`}
             >
@@ -902,7 +902,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     }}
                     className={`relative shrink-0 snap-center transition-all duration-300 ease-out ${stackCls}`}
                   >
-                    <div className="h-[468px] w-[298px] sm:h-[500px] sm:w-[322px] select-none">
+                    <div className="h-117 w-74.5 sm:h-125 sm:w-80.5 select-none">
                       <GameCard
                         card={card}
                         onClick={() => {
@@ -912,7 +912,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                             scrollToVirtual(vIdx);
                           }
                         }}
-                        className="!h-full !w-full !min-h-0 !max-h-none !min-w-0 !max-w-full shadow-[0_18px_40px_rgba(0,0,0,0.5)]"
+                        className="h-full! w-full! min-h-0! max-h-none! min-w-0! max-w-full! shadow-[0_18px_40px_rgba(0,0,0,0.5)]"
                       />
                     </div>
                   </div>
@@ -959,7 +959,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
 
           {/* Focused card quick-status pill + Pagination dots */}
           {bentoHeroMode === "cards" && topDealCards[activeIndex] && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-[66px] z-20 flex justify-center px-4">
+            <div className="pointer-events-none absolute inset-x-0 bottom-16.5 z-20 flex justify-center px-4">
               <span
                 style={{ backgroundColor: "rgba(0,0,0,0.72)", color: "#FFFFFF" }}
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md"
@@ -1013,7 +1013,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             backgroundColor: isLight ? "#F4F5F7" : "#000000",
             color: isLight ? "#141619" : "#F3F4F6",
           }}
-          className="sticky z-10 -mt-9 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-2.5 pb-16 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] transition-[transform,filter] duration-100 ease-out will-change-transform origin-center lg:px-6 lg:pt-4 lg:pb-20"
+          className="sticky z-10 -mt-9 pb-44 [clip-path:polygon(18px_0,calc(100%-18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-2.5 pb-16 shadow-[0_-14px_40px_rgba(0,0,0,0.55)] transition-[transform,filter] duration-100 ease-out will-change-transform origin-center lg:px-6 lg:pt-4 lg:pb-20"
         >
           {/* Sheet handle */}
           <div className="mb-2 flex justify-center lg:hidden" aria-hidden="true">
@@ -1248,7 +1248,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                   onClick={() =>
                     onOpenPvp ? onOpenPvp() : onNavigate("battle")
                   }
-                  className={`group relative flex-1 min-w-0 h-[300px] sm:h-[330px] overflow-hidden text-left transition-transform duration-200 hover:-translate-y-1 active:scale-[0.98] ${BENTO_CUT}`}
+                  className={`group relative flex-1 min-w-0 h-75 sm:h-82.5 overflow-hidden text-left transition-transform duration-200 hover:-translate-y-1 active:scale-[0.98] ${BENTO_CUT}`}
                   style={{
                     background: isLight ? "#C5E8E7" : "#123E46",
                     clipPath: BENTO_CUT,
@@ -1265,14 +1265,14 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     </span>
 
                     <h3
-                      className="absolute left-32 top-[235px] -rotate-90 origin-top-left whitespace-nowrap text-[23px] sm:text-[27px] font-black leading-none tracking-[0.12em]"
+                      className="absolute left-32 top-58.75 -rotate-90 origin-top-left whitespace-nowrap text-[23px] sm:text-[27px] font-black leading-none tracking-[0.12em]"
                       style={{ color: isLight ? "#103D3B" : "#E2FFFC" }}
                     >
                       ONLINE PVP
                     </h3>
 
                     <p
-                      className="mt-3 max-w-[120px] text-xs font-medium leading-relaxed"
+                      className="mt-3 max-w-30 text-xs font-medium leading-relaxed"
                       style={{ color: isLight ? "#285B59" : "#B2D8D5" }}
                     >
                       Battle Live players.
@@ -1286,7 +1286,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                         {/*Play now*/}
                       </span>
                       <span
-                        className="h-[2px] w-7 transition-all duration-200 group-hover:w-11"
+                        className="h-0.5 w-7 transition-all duration-200 group-hover:w-11"
                         style={{ background: isLight ? "#103D3B" : "#75D9D1" }}
                       />
                     </div>
@@ -1306,7 +1306,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate("battle")}
-                  className={`group relative flex-1 min-w-0 h-[300px] sm:h-[330px] overflow-hidden text-left transition-transform duration-200 hover:-translate-y-1 active:scale-[0.98] ${BENTO_CUT}`}
+                  className={`group relative flex-1 min-w-0 h-75 sm:h-82.5 overflow-hidden text-left transition-transform duration-200 hover:-translate-y-1 active:scale-[0.98] ${BENTO_CUT}`}
                   style={{
                     background: isLight ? "#DDD5F4" : "#302653",
                     clipPath: BENTO_CUT,
@@ -1330,14 +1330,14 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                     </span>
 
                     <h3
-                      className="absolute left-5 top-[235px] -rotate-90 origin-top-left whitespace-nowrap text-[23px] sm:text-[27px] font-black leading-none tracking-[0.12em]"
+                      className="absolute left-5 top-58.75 -rotate-90 origin-top-left whitespace-nowrap text-[23px] sm:text-[27px] font-black leading-none tracking-[0.12em]"
                       style={{ color: isLight ? "#352454" : "#F0E9FF" }}
                     >
                       BOT RIVALS
                     </h3>
 
                     <p
-                      className="mt-3 max-w-[120px] text-xs font-medium leading-relaxed"
+                      className="mt-3 max-w-30 text-xs font-medium leading-relaxed"
                       style={{ color: isLight ? "#594875" : "#C8BDE0" }}
                     >
                       Battle AI opponents.
@@ -1351,7 +1351,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                         Play now
                       </span>*/}
                       <span
-                        className="h-[2px] w-7 transition-all duration-200 group-hover:w-11"
+                        className="h-0.5 w-7 transition-all duration-200 group-hover:w-11"
                         style={{ background: isLight ? "#352454" : "#C4A9FF" }}
                       />
                     </div>
@@ -1929,7 +1929,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 aria-hidden="true"
                 className="pointer-events-none absolute bottom-0 left-1 h-[92%] w-[34%] select-none object-contain object-bottom"
               />
-              <div className="relative pb-64 z-10 ml-auto flex max-w-[64%] items-center justify-end gap-2 text-right">
+              <div className="relative z-10 ml-auto flex max-w-[64%] items-center justify-end gap-2 text-right">
                 <div className="flex items-center gap-1.5">
                   <BookOpen size={15} style={{ color: isLight ? "#0F5B56" : "#80D9D2" }} />
                   <span
@@ -1965,20 +1965,25 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
               </span>
             </button>
           </div>
+          { /* wide image of character for sep */}
+          <div className="">
+            <img className="size-16" src="/assets/temp/bot.png" alt="" />
+          </div>
         </div>
 
-        {/* ── 3. SECOND BENTO LAYER — THE CLUB (COMPETITIVE & SOCIAL) ── */}
+        {/* ── 3. THE CLUB — COMPETITIVE (matches bento grid + artwork style) ── */}
         {(() => {
-          const topThree = leaderboard.slice(0, 3);
           const selfIdx = leaderboard.findIndex(
-            (e) => e.isSelf || e.player.toLowerCase() === playerName.toLowerCase()
+            (entry) =>
+              entry.isSelf ||
+              entry.player.toLowerCase() === playerName.toLowerCase()
           );
           const selfEntry = selfIdx >= 0 ? leaderboard[selfIdx] : null;
           const prevEntry = selfIdx > 0 ? leaderboard[selfIdx - 1] : null;
-          const nextEntry =
-            selfIdx >= 0 && selfIdx + 1 < leaderboard.length ? leaderboard[selfIdx + 1] : null;
           const ratingGap =
-            selfEntry && prevEntry ? Math.max(0, prevEntry.rating - selfEntry.rating) : null;
+            selfEntry && prevEntry
+              ? Math.max(0, prevEntry.rating - selfEntry.rating)
+              : null;
 
           const formatRelativeTime = (iso: string) => {
             const diffMs = Math.max(0, Date.now() - new Date(iso).getTime());
@@ -1987,8 +1992,7 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             if (mins < 60) return `${mins}m ago`;
             const hrs = Math.floor(mins / 60);
             if (hrs < 24) return `${hrs}h ago`;
-            const days = Math.floor(hrs / 24);
-            return `${days}d ago`;
+            return `${Math.floor(hrs / 24)}d ago`;
           };
 
           const formatCountdown = (iso?: string) => {
@@ -2000,6 +2004,11 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
             return days > 0 ? `${days}d ${hrs}h left` : `${hrs}h left`;
           };
 
+          const latestBattle = recentBattles[0] ?? null;
+          const tournamentLive =
+            nextTournament?.status === "active" ||
+            nextTournament?.status === "registration";
+
           return (
             <section
               ref={clubSheetRef}
@@ -2008,448 +2017,325 @@ export const BentoDashboardScreen: React.FC<BentoDashboardScreenProps> = ({
                 backgroundColor: isLight ? "#ECEEF3" : "#050609",
                 color: isLight ? "#141619" : "#F3F4F6",
               }}
-              className="relative z-20 mt-6 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-3.5 pb-24 shadow-[0_-20px_50px_rgba(0,0,0,0.7)] lg:px-6 lg:pt-5 lg:pb-14"
+              className="relative z-20 mt-3 [clip-path:polygon(18px_0,calc(100%_-_18px)_0,100%_18px,100%_100%,0_100%,0_18px)] px-3.5 pt-3.5 pb-24 shadow-[0_-10px_28px_rgba(0,0,0,0.42)] lg:px-6 lg:pt-5 lg:pb-14"
             >
-              {/* Sheet handle + section header */}
-              <div className="mb-3 flex flex-col items-center">
-                <div
+              {/* Sheet handle + header */}
+              <div className="mb-2 flex justify-center lg:hidden" aria-hidden="true">
+                <span
                   style={{
-                    backgroundColor: isLight
-                      ? "rgba(20,22,25,0.18)"
-                      : "rgba(255,255,255,0.22)",
+                    backgroundColor: isLight ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.22)",
                   }}
-                  className="mb-2.5 h-1 w-10 rounded-full"
+                  className="h-1 w-10 rounded-full"
                 />
-                <div className="flex w-full items-baseline justify-between">
-                  <div>
-                    <span
-                      style={{ color: isLight ? "#4E5766" : "#8E96A8" }}
-                      className="text-[10px] font-black uppercase tracking-[0.18em]"
-                    >
-                      Competitive Social Layer
-                    </span>
-                    <h2 className="font-display text-xl font-black uppercase italic tracking-tight">
-                      The Club
-                    </h2>
-                  </div>
+              </div>
+              <div className="mb-3 flex items-end justify-between gap-3">
+                <div>
                   <span
-                    style={{
-                      backgroundColor: isLight ? "#DDE2EC" : "#151822",
-                      color: isLight ? "#3E4756" : "#A8B0C2",
-                    }}
-                    className={`px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${BTN_CUT}`}
+                    style={{ color: isLight ? "#4E5766" : "#8E96A8" }}
+                    className="text-[10px] font-black uppercase tracking-[0.18em]"
                   >
-                    Season Ladder
+                    Competitive Social Layer
                   </span>
+                  <h2 className="font-display text-xl font-black uppercase italic tracking-tight">
+                    The Club
+                  </h2>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardOpen(true)}
+                  style={{
+                    backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
+                    color: isLight ? "#FFFFFF" : "#041E49",
+                  }}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
+                >
+                  <span>Leaderboard</span>
+                  <ArrowUpRight size={13} />
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
-                {/* A. GLOBAL LEADERBOARD — Full-Width Feature Tile (Deep Blue) */}
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-12 lg:gap-3.5">
+                {/* A. YOUR STANDING — Primary feature tile (Deep Blue) with artwork */}
                 <div
                   style={{
                     backgroundColor: isLight ? "#D1E2FC" : "#142642",
                     borderColor: isLight ? "#ABC7F5" : "#233E6B",
                     color: isLight ? "#041E49" : "#FFFFFF",
                   }}
-                  className={`col-span-2 lg:col-span-12 flex flex-col gap-3 border p-4 lg:p-5 ${BENTO_CUT}`}
+                  className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[184px] flex-col justify-between gap-3 border p-4 lg:col-span-8 lg:min-h-[196px] lg:p-5 ${BENTO_CUT}`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span
-                        style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
-                        className="text-[10px] font-black uppercase tracking-[0.14em]"
-                      >
-                        Global Leaderboard
+                  <img
+                    src="/assets/temp/359ab740-01b0-4fb3-9b4e-781f3d2642a4.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 right-1 h-[92%] w-[34%] select-none object-contain object-bottom"
+                  />
+                  <div className="relative z-10 flex items-start justify-between gap-2">
+                    <span
+                      style={{ color: isLight ? "#0B57D0" : "#A8C7FA" }}
+                      className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    >
+                      Your Standing
+                    </span>
+                    <span
+                      style={{
+                        backgroundColor: isLight ? "#B8D3F8" : "#1F3B64",
+                        color: isLight ? "#0842A0" : "#C4D9FC",
+                      }}
+                      className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider"
+                    >
+                      {rankName || "Contender"}
+                    </span>
+                  </div>
+                  <div className="relative z-10 max-w-[64%]">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="font-display text-[40px] font-black italic leading-none tracking-tight tabular-nums">
+                        #{selfEntry?.rank ?? "—"}
                       </span>
-                      <div className="text-base font-black leading-tight">
-                        Top Contenders
-                      </div>
+                      <span className="font-display text-2xl font-black italic leading-none tracking-tight tabular-nums">
+                        {selfEntry?.rating ?? vaultRating} RTG
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setLeaderboardOpen(true)}
-                      style={{
-                        backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
-                        color: isLight ? "#FFFFFF" : "#041E49",
-                      }}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
-                    >
-                      <span>View Full</span>
-                      <ArrowUpRight size={13} />
-                    </button>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                      {weeklyRatingDelta !== null && (
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            color:
+                              weeklyRatingDelta > 0
+                                ? isLight ? "#15803D" : "#4ADE80"
+                                : weeklyRatingDelta < 0
+                                ? isLight ? "#BE123C" : "#FB7185"
+                                : isLight ? "#475569" : "#94A3B8",
+                          }}
+                        >
+                          {weeklyRatingDelta > 0 ? "+" : ""}
+                          {weeklyRatingDelta} RTG this week
+                        </span>
+                      )}
+                      {ratingGap !== null && prevEntry && (
+                        <span style={{ color: isLight ? "#244785" : "#C4D9FC" }}>
+                          · {ratingGap} behind #{prevEntry.rank}
+                        </span>
+                      )}
+                    </div>
                   </div>
-
-                  {/* Top 3 Players */}
-                  {topThree.length > 0 ? (
-                    <div className="grid grid-cols-3 gap-2">
-                      {topThree.map((entry, idx) => {
-                        const avatarSrc = resolveMediaUrl(entry.avatarUrl);
-                        const rankAccent =
-                          idx === 0
-                            ? "#F59E0B"
-                            : idx === 1
-                            ? "#CBD5E1"
-                            : "#D97706";
-                        return (
-                          <div
-                            key={`${entry.rank}-${entry.player}`}
-                            style={{
-                              backgroundColor: isLight
-                                ? "rgba(255,255,255,0.72)"
-                                : "rgba(0,0,0,0.34)",
-                              borderColor: isLight
-                                ? "rgba(11,87,208,0.18)"
-                                : idx === 0
-                                ? "rgba(245,158,11,0.4)"
-                                : "rgba(168,199,250,0.16)",
-                            }}
-                            className={`flex flex-col gap-2 border p-2.5 ${BTN_CUT}`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span
-                                style={{
-                                  backgroundColor: rankAccent,
-                                  color: "#090B10",
-                                }}
-                                className="px-1.5 py-0.5 text-[10px] font-black tabular-nums"
-                              >
-                                #{entry.rank}
-                              </span>
-                              <span className="font-display text-sm font-black italic tabular-nums">
-                                {entry.rating}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 min-w-0">
-                              {avatarSrc ? (
-                                <img
-                                  src={avatarSrc}
-                                  alt={entry.player}
-                                  className="h-8 w-8 shrink-0 rounded-full object-cover border border-white/20"
-                                />
-                              ) : (
-                                <span
-                                  style={{
-                                    backgroundColor: isLight ? "#0B57D0" : "#25467A",
-                                    color: "#FFFFFF",
-                                  }}
-                                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-black"
-                                >
-                                  {entry.player.slice(0, 1).toUpperCase()}
-                                </span>
-                              )}
-                              <div className="min-w-0">
-                                <div className="truncate text-xs font-bold leading-tight">
-                                  {entry.player}
-                                </div>
-                                {typeof entry.wins === "number" && (
-                                  <div className="text-[10px] opacity-65 tabular-nums">
-                                    {entry.wins}W
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        backgroundColor: isLight
-                          ? "rgba(255,255,255,0.5)"
-                          : "rgba(0,0,0,0.22)",
-                      }}
-                      className="p-3 text-xs font-medium opacity-80"
-                    >
-                      Leaderboard rankings are currently unavailable.
-                    </div>
-                  )}
-
-                  {/* Current User Position & Neighbors */}
-                  <div
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("battle")}
                     style={{
-                      backgroundColor: isLight
-                        ? "rgba(11,87,208,0.1)"
-                        : "rgba(0,0,0,0.32)",
-                      borderColor: isLight
-                        ? "rgba(11,87,208,0.2)"
-                        : "rgba(168,199,250,0.16)",
+                      backgroundColor: isLight ? "#0B57D0" : "#A8C7FA",
+                      color: isLight ? "#FFFFFF" : "#041E49",
                     }}
-                    className="flex flex-wrap items-center justify-between gap-2 border px-3 py-2.5"
+                    className={`relative z-10 inline-flex h-9 w-fit items-center gap-1 px-4 text-[11px] font-black uppercase tracking-wider cursor-pointer transition hover:brightness-110 active:scale-[0.98] ${BTN_CUT}`}
                   >
-                    {selfEntry ? (
-                      <>
-                        <div className="flex items-center gap-3">
-                          <span className="font-display text-xl font-black italic tabular-nums">
-                            #{selfEntry.rank}
-                          </span>
-                          <div>
-                            <div className="text-xs font-black">
-                              {selfEntry.player} · {selfEntry.rating} RTG
-                            </div>
-                            <div
-                              style={{ color: isLight ? "#1D4ED8" : "#A8C7FA" }}
-                              className="text-[11px] font-semibold"
-                            >
-                              {weeklyRatingDelta !== null
-                                ? `${weeklyRatingDelta >= 0 ? "+" : ""}${weeklyRatingDelta} RTG this week`
-                                : "Active ranked standing"}
-                              {ratingGap !== null && prevEntry
-                                ? ` · ${ratingGap} RTG behind #${prevEntry.rank}`
-                                : ""}
-                            </div>
-                          </div>
-                        </div>
-                        {(prevEntry || nextEntry) && (
-                          <div
-                            style={{ color: isLight ? "#244785" : "#C4D9FC" }}
-                            className="flex items-center gap-2 text-[10px] font-bold tabular-nums"
-                          >
-                            {prevEntry && <span>Above: #{prevEntry.rank} ({prevEntry.rating})</span>}
-                            {nextEntry && <span>Below: #{nextEntry.rank} ({nextEntry.rating})</span>}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div className="text-xs font-semibold opacity-85">
-                        Your global rank is unavailable — complete ranked matches to place on the ladder.
-                      </div>
-                    )}
-                  </div>
+                    <span>Enter Arena</span>
+                    <ChevronRight size={14} />
+                  </button>
                 </div>
 
-                {/* B. YOUR RIVALS — Compact Tile (Muted Crimson/Brown) */}
-                <div
+                {/* B. WEEKLY CUP — Compact tile (Deep Violet) with artwork */}
+                <button
+                  type="button"
+                  onClick={() => onNavigate("battle")}
                   style={{
-                    backgroundColor: isLight ? "#F5D5D8" : "#3D1C22",
+                    animationDelay: "60ms",
+                    backgroundColor: isLight ? "#E4D7FF" : "#2B1D42",
+                    borderColor: isLight ? "#C9B4F8" : "#432E66",
+                    color: isLight ? "#21005D" : "#FFFFFF",
+                  }}
+                  className={`bento-enter relative overflow-hidden col-span-2 flex min-h-[158px] flex-col justify-between gap-2.5 border p-4 text-left transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] lg:col-span-4 lg:min-h-[196px] lg:p-5 cursor-pointer ${BENTO_CUT}`}
+                >
+                  <img
+                    src="/assets/temp/bot.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 right-[-8%] h-[80%] w-[52%] select-none object-contain object-bottom opacity-90"
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span
+                      style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
+                      className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    >
+                      Weekly Cup
+                    </span>
+                    <span
+                      style={{
+                        backgroundColor: tournamentLive
+                          ? isLight ? "#4F378B" : "#D0BCFF"
+                          : isLight ? "#D2BEFC" : "#3B285A",
+                        color: tournamentLive
+                          ? isLight ? "#FFFFFF" : "#21005D"
+                          : isLight ? "#21005D" : "#EADDFF",
+                      }}
+                      className="px-1.5 py-0.5 text-[9px] font-black uppercase"
+                    >
+                      {nextTournament?.status ?? "Upcoming"}
+                    </span>
+                  </div>
+                  <div className="relative z-10 max-w-[62%]">
+                    <div className="truncate text-base font-black leading-tight">
+                      {nextTournament?.name ?? "Club Championship"}
+                    </div>
+                    <p
+                      style={{ color: isLight ? "#4F378B" : "#C9B8EE" }}
+                      className="mt-1 text-[11px] font-semibold leading-snug"
+                    >
+                      {nextTournament
+                        ? formatCountdown(nextTournament.startsAt)
+                        : "Brackets opening soon"}
+                      {nextTournament?.prizePoolCoins
+                        ? ` · ${nextTournament.prizePoolCoins.toLocaleString()}G`
+                        : ""}
+                    </p>
+                  </div>
+                  <span
+                    style={{ color: isLight ? "#21005D" : "#EADDFF" }}
+                    className="relative z-10 inline-flex items-center gap-1 text-xs font-bold"
+                  >
+                    <span>{tournamentLive ? "Compete" : "View Cup"}</span>
+                    <ChevronRight size={13} />
+                  </span>
+                </button>
+
+                {/* C. LATEST MATCH — Compact tile (Deep Teal) */}
+                <button
+                  type="button"
+                  onClick={() => onNavigate("battle")}
+                  style={{
+                    animationDelay: "110ms",
+                    backgroundColor: isLight ? "#B7E2DF" : "#0F3331",
+                    borderColor: isLight ? "#8BC8C3" : "#1C5450",
+                    color: isLight ? "#062A28" : "#FFFFFF",
+                  }}
+                  className={`bento-enter relative overflow-hidden col-span-1 flex min-h-[150px] flex-col justify-between gap-2.5 border p-4 text-left transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] lg:col-span-6 lg:p-5 cursor-pointer ${BENTO_CUT}`}
+                >
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span
+                      style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
+                      className="text-[10px] font-black uppercase tracking-[0.14em]"
+                    >
+                      Latest Match
+                    </span>
+                    {latestBattle && (
+                      <span
+                        style={{
+                          backgroundColor:
+                            latestBattle.result === "win"
+                              ? "#16A34A"
+                              : latestBattle.result === "draw"
+                              ? "#D97706"
+                              : "#E11D48",
+                          color: "#FFFFFF",
+                        }}
+                        className="grid h-7 w-7 shrink-0 place-items-center text-[11px] font-black uppercase"
+                      >
+                        {latestBattle.result === "win"
+                          ? "W"
+                          : latestBattle.result === "draw"
+                          ? "D"
+                          : "L"}
+                      </span>
+                    )}
+                  </div>
+                  {latestBattle ? (
+                    <div className="relative z-10">
+                      <div className="truncate text-base font-black leading-tight">
+                        {latestBattle.opponentName}
+                      </div>
+                      <div
+                        style={{ color: isLight ? "#144C48" : "#A2DBD6" }}
+                        className="mt-0.5 text-[11px] font-medium"
+                      >
+                        {latestBattle.playerScore}–{latestBattle.opponentScore} ·{" "}
+                        {formatRelativeTime(latestBattle.date)}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative z-10 text-sm font-black">
+                      No matches yet
+                    </div>
+                  )}
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span
+                      className="text-xs font-black tabular-nums"
+                      style={{
+                        color: !latestBattle
+                          ? "inherit"
+                          : latestBattle.ratingDelta > 0
+                          ? isLight ? "#15803D" : "#4ADE80"
+                          : latestBattle.ratingDelta < 0
+                          ? isLight ? "#BE123C" : "#FB7185"
+                          : isLight ? "#475569" : "#94A3B8",
+                      }}
+                    >
+                      {latestBattle
+                        ? `${latestBattle.ratingDelta > 0 ? "+" : ""}${latestBattle.ratingDelta} RTG`
+                        : "Play to rank"}
+                    </span>
+                    <span
+                      style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
+                      className="inline-flex items-center gap-1 text-xs font-bold"
+                    >
+                      <span>History</span>
+                      <ChevronRight size={13} />
+                    </span>
+                  </div>
+                </button>
+
+                {/* D. FIND RIVAL — Compact tile (Deep Crimson) with artwork */}
+                <button
+                  type="button"
+                  onClick={() => (onOpenPvp ? onOpenPvp() : onNavigate("battle"))}
+                  style={{
+                    animationDelay: "160ms",
+                    backgroundColor: isLight ? "#F2C6CC" : "#3E141F",
                     borderColor: isLight ? "#E2AEB3" : "#5D2A33",
                     color: isLight ? "#3B0912" : "#FFFFFF",
                   }}
-                  className={`col-span-1 lg:col-span-6 flex flex-col justify-between gap-3 border p-4 ${BENTO_CUT}`}
+                  className={`bento-enter relative overflow-hidden col-span-1 flex min-h-[150px] flex-col justify-between gap-2.5 border p-4 text-left transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.985] lg:col-span-6 lg:p-5 cursor-pointer ${BENTO_CUT}`}
                 >
-                  <div>
+                  <img
+                    src="/assets/temp/online.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 right-[-6%] h-[82%] w-[46%] select-none object-contain object-bottom"
+                  />
+                  <div className="relative z-10 flex items-center gap-1.5">
+                    <Users size={15} style={{ color: isLight ? "#7A1626" : "#F2A0AC" }} />
                     <span
-                      style={{ color: isLight ? "#8C1D2E" : "#F2A0AC" }}
+                      style={{ color: isLight ? "#7A1626" : "#F2A0AC" }}
                       className="text-[10px] font-black uppercase tracking-[0.14em]"
                     >
-                      Your Rivals
+                      Online PvP
                     </span>
-                    <div className="mt-1 text-sm font-black leading-tight">
-                      No Rivals Tracked
+                  </div>
+                  <div className="relative z-10 max-w-[62%]">
+                    <div className="text-base font-black leading-tight">
+                      Find a Rival
                     </div>
                     <p
                       style={{ color: isLight ? "#6E1D2B" : "#E5B4BC" }}
                       className="mt-1 text-[11px] leading-snug"
                     >
-                      Challenge live players in Online PvP to establish head-to-head rivalries.
+                      Match live players &amp; climb the ladder
                     </p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => (onOpenPvp ? onOpenPvp() : onNavigate("battle"))}
-                    style={{
-                      backgroundColor: isLight ? "#8C1D2E" : "#F2A0AC",
-                      color: isLight ? "#FFFFFF" : "#3B0912",
-                    }}
-                    className={`inline-flex h-8 w-full items-center justify-center gap-1 px-2.5 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
+                  <span
+                    style={{ color: isLight ? "#7A1626" : "#F2A0AC" }}
+                    className="relative z-10 inline-flex items-center gap-1 text-xs font-bold"
                   >
-                    <span>Discover Opponents</span>
+                    <span>Find Opponent</span>
                     <ChevronRight size={13} />
-                  </button>
-                </div>
-
-                {/* C. WEEKLY CUP — Compact Tile (Deep Violet) */}
-                <div
-                  style={{
-                    backgroundColor: isLight ? "#E4D7FF" : "#2B1D42",
-                    borderColor: isLight ? "#C9B4F8" : "#432E66",
-                    color: isLight ? "#21005D" : "#FFFFFF",
-                  }}
-                  className={`col-span-1 lg:col-span-6 flex flex-col justify-between gap-3 border p-4 ${BENTO_CUT}`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        style={{ color: isLight ? "#4F378B" : "#D0BCFF" }}
-                        className="text-[10px] font-black uppercase tracking-[0.14em]"
-                      >
-                        Weekly Cup
-                      </span>
-                      <span
-                        style={{
-                          backgroundColor: isLight ? "#D2BEFC" : "#3B285A",
-                          color: isLight ? "#21005D" : "#EADDFF",
-                        }}
-                        className="px-1.5 py-0.5 text-[9px] font-black uppercase"
-                      >
-                        {nextTournament ? nextTournament.status : "Upcoming"}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate text-sm font-black leading-tight">
-                      {nextTournament ? nextTournament.name : "Club Championship"}
-                    </div>
-                    <p
-                      style={{ color: isLight ? "#4F378B" : "#C9B8EE" }}
-                      className="mt-1 text-[11px] leading-snug"
-                    >
-                      {nextTournament
-                        ? `${formatCountdown(nextTournament.startsAt)}${
-                            nextTournament.prizePoolCoins
-                              ? ` · ${nextTournament.prizePoolCoins}G Pool`
-                              : ""
-                          }`
-                        : "Scheduled brackets & rewards opening soon."}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("battle")}
-                    style={{
-                      backgroundColor: isLight ? "#4F378B" : "#D0BCFF",
-                      color: isLight ? "#FFFFFF" : "#21005D",
-                    }}
-                    className={`inline-flex h-8 w-full items-center justify-center gap-1 px-2.5 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
-                  >
-                    <span>{nextTournament ? "Compete" : "View Arena"}</span>
-                    <ChevronRight size={13} />
-                  </button>
-                </div>
-
-                {/* D. RECENT BATTLES — Full-Width Tile (Deep Teal) */}
-                <div
-                  style={{
-                    backgroundColor: isLight ? "#B7E2DF" : "#0F3331",
-                    borderColor: isLight ? "#8BC8C3" : "#1C5450",
-                    color: isLight ? "#062A28" : "#FFFFFF",
-                  }}
-                  className={`col-span-2 lg:col-span-12 flex flex-col gap-2.5 border p-4 lg:p-5 ${BENTO_CUT}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span
-                        style={{ color: isLight ? "#0F5B56" : "#80D9D2" }}
-                        className="text-[10px] font-black uppercase tracking-[0.14em]"
-                      >
-                        Recent Battles
-                      </span>
-                      <div className="text-base font-black leading-tight">
-                        Latest Match Log
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate("battle")}
-                      style={{
-                        backgroundColor: isLight ? "#0F5B56" : "#80D9D2",
-                        color: isLight ? "#FFFFFF" : "#062A28",
-                      }}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-[10px] font-black uppercase tracking-wider cursor-pointer hover:brightness-110 ${BTN_CUT}`}
-                    >
-                      <span>View History</span>
-                      <ArrowUpRight size={13} />
-                    </button>
-                  </div>
-
-                  {recentBattles.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      {recentBattles.map((m) => {
-                        const won = m.result === "win";
-                        const draw = m.result === "draw";
-                        return (
-                          <div
-                            key={m.id}
-                            style={{
-                              backgroundColor: isLight
-                                ? "rgba(255,255,255,0.65)"
-                                : "rgba(0,0,0,0.28)",
-                              borderColor: isLight
-                                ? "rgba(15,91,86,0.16)"
-                                : "rgba(128,217,210,0.16)",
-                            }}
-                            className="flex items-center justify-between gap-2 border px-3 py-2"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                style={{
-                                  backgroundColor: won
-                                    ? "#16A34A"
-                                    : draw
-                                    ? "#D97706"
-                                    : "#E11D48",
-                                  color: "#FFFFFF",
-                                }}
-                                className="grid h-7 w-7 shrink-0 place-items-center text-[10px] font-black uppercase"
-                              >
-                                {won ? "W" : draw ? "D" : "L"}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="truncate text-xs font-bold">
-                                  {m.opponentName}
-                                </div>
-                                <div
-                                  style={{ color: isLight ? "#144C48" : "#A2DBD6" }}
-                                  className="text-[10px] font-medium"
-                                >
-                                  {m.playerScore}–{m.opponentScore} · {formatRelativeTime(m.date)}
-                                </div>
-                              </div>
-                            </div>
-                            <span
-                              style={{
-                                color:
-                                  m.ratingDelta > 0
-                                    ? isLight
-                                      ? "#15803D"
-                                      : "#4ADE80"
-                                    : m.ratingDelta < 0
-                                    ? isLight
-                                      ? "#BE123C"
-                                      : "#FB7185"
-                                    : isLight
-                                    ? "#475569"
-                                    : "#94A3B8",
-                              }}
-                              className="shrink-0 text-xs font-black tabular-nums"
-                            >
-                              {m.ratingDelta > 0
-                                ? `+${m.ratingDelta}`
-                                : m.ratingDelta}{" "}
-                              RTG
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        backgroundColor: isLight
-                          ? "rgba(255,255,255,0.5)"
-                          : "rgba(0,0,0,0.22)",
-                      }}
-                      className="flex items-center justify-between gap-3 p-3 text-xs"
-                    >
-                      <span className="font-medium opacity-85">
-                        No recent battles recorded yet.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate("battle")}
-                        className="shrink-0 font-black uppercase tracking-wider underline cursor-pointer"
-                      >
-                        Battle Now
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  </span>
+                </button>
               </div>
             </section>
           );
         })()}
       </div>
+
+
 
       {/* ── Full Leaderboard Modal ── */}
       {leaderboardOpen && (

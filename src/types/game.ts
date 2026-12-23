@@ -80,6 +80,7 @@ export interface Performer {
   winVideoUrls?: string[];
   loseVideoUrls?: string[];
   bio?: PerformerBio;
+  limitedOnly?: boolean;
   specialAbility?: CardSpecialAbility;
 }
 
@@ -89,6 +90,7 @@ export interface UserProfile {
   email: string;
   role: "player" | "admin";
   coins: number;
+  reservedCoins?: number;
   exp: number;
   level: number;
   xpPct: number;

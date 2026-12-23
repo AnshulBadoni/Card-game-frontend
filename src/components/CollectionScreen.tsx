@@ -43,6 +43,8 @@ import { buildCardGalleryEntries } from "../utils/galleryEntries";
 import { parseVideoUrlAndStart } from "../utils/videoTimestamp";
 import type { ColorMode } from "../utils/theme";
 import { DeckBuilderModal } from "./DeckBuilderModal";
+import { CollectionExchangePanel } from "./exchange/CollectionExchangePanel";
+import { CardMarketTerminal } from "./exchange/CardMarketTerminal";
 import { SocialCollectionHubModal } from "./SocialCollectionHubModal";
 
 /* ───────────── Types you can move to ../types/game later ───────────── */
@@ -607,6 +609,9 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
   const [visibleCount, setVisibleCount] = useState(24);
   const [showSetsView, setShowSetsView] = useState(false);
   const [showScenesView, setShowScenesView] = useState(false);
+  const [showInstancesView, setShowInstancesView] = useState(false);
+  const [terminalCardId, setTerminalCardId] = useState<string | null>(null);
+  const [exchangeToast, setExchangeToast] = useState<string | null>(null);
   const [galleryChar, setGalleryChar] = useState<Performer | null>(null);
   const [activeClipIdx, setActiveClipIdx] = useState(0);
   const [sceneGallery, setSceneGallery] = useState<
@@ -2172,6 +2177,7 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                         type="button"
                         onClick={() => {
                           setShowScenesView(false);
+                          setShowInstancesView(false);
                           setShowSetsView((v) => !v);
                         }}
                         className={`h-10 px-3 border text-xs font-black uppercase tracking-wider cursor-pointer transition shrink-0 ${FOCUS} ${
@@ -2186,8 +2192,25 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          setShowScenesView(false);
+                          setShowSetsView(false);
+                          setShowInstancesView((v) => !v);
+                        }}
+                        className={`h-10 px-3 border text-xs font-black uppercase tracking-wider cursor-pointer transition shrink-0 ${FOCUS} ${
+                          showInstancesView
+                            ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                            : "border-[#252830] bg-[#101216] text-zinc-300 hover:border-white/30"
+                        }`}
+                      >
+                        {showInstancesView ? "My Cards" : "Trade & Copies"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
                           const next = !showScenesView;
                           setShowSetsView(false);
+                          setShowInstancesView(false);
                           setShowScenesView(next);
                           if (next) {
                             void api.progression
@@ -2295,7 +2318,16 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
 
                   {/* Grid */}
                   <div className="flex-1 min-h-0 lg:overflow-y-auto px-0 md:px-4 pt-3 sm:pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-4">
-                    {showScenesView ? (
+                    {showInstancesView ? (
+                      <div className="px-3 md:px-0">
+                        <CollectionExchangePanel
+                          onUserUpdated={onUserUpdated}
+                          onRefreshData={onRefreshData}
+                          onToast={(msg) => setExchangeToast(msg)}
+                          onOpenTerminal={(cid) => setTerminalCardId(cid)}
+                        />
+                      </div>
+                    ) : showScenesView ? (
                       <div className="space-y-4">
                         {allCatalogCards.length === 0 ? (
                           <div className={`mx-3 border border-[#252830] bg-[#101216] p-8 text-center text-xs text-zinc-400 ${CUT_SM}`}>
@@ -3217,6 +3249,22 @@ export const CollectionScreen: React.FC<CollectionScreenProps> = ({
           onClose={() => setShowSocialHub(false)}
           onUserUpdated={(u) => onUserUpdated?.(u)}
         />
+      )}
+      {terminalCardId && (
+        <CardMarketTerminal
+          cardId={terminalCardId}
+          onClose={() => setTerminalCardId(null)}
+          onUserUpdated={onUserUpdated}
+          onToast={(msg) => setExchangeToast(msg)}
+        />
+      )}
+      {exchangeToast && (
+        <div
+          onClick={() => setExchangeToast(null)}
+          className="fixed bottom-24 right-4 z-[95] border border-amber-400/40 bg-[#12151e] px-3.5 py-2 text-xs font-bold text-amber-200 shadow-xl cursor-pointer"
+        >
+          {exchangeToast}
+        </div>
       )}
     </main>
   );
